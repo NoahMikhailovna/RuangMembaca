@@ -1,23 +1,80 @@
-PATCH PERBAIKAN COVER BUKU - Ruang Membaca
-============================================
-Masalah: cover buku di kartu tampil kepotong (judul cover tidak terbaca)
-karena wadah gambar lama tingginya tetap (h-52) padahal cover aslinya
-portrait 600x900 (rasio 2:3).
+PATCH RUANG MEMBACA — FITUR RINGKASAN AI (GEMINI)
+===================================================
 
-Yang diperbaiki:
-1. Kartu buku (BookCard) - dipakai di Katalog, Beranda, Koleksi Unggulan
-   landing, Favorit, Wishlist, Riwayat, dan buku terkait di halaman
-   detail: wadah cover sekarang rasio portrait 2:3 penuh, cover tampil
-   UTUH dari atas sampai bawah.
-2. Halaman detail buku: cover besar sekarang rasio 2:3 utuh juga.
-3. Katalog tampilan LIST: sekarang menampilkan thumbnail cover asli
-   (sebelumnya cuma kotak merah berisi teks judul).
+ISI FITUR
+Tombol "Ringkasan" di halaman baca (sebelah tombol "Dengarkan") dengan
+3 mode:
+1. Halaman Ini  — ringkas halaman yang sedang dibuka (2-4 kalimat).
+2. Rentang      — ringkas halaman dari-sampai (maksimal 20 halaman).
+3. Seluruh Buku — ringkasan dibuat SEKALI, lalu DISIMPAN di database.
+   Pembaca berikutnya langsung melihat hasilnya (juga tampil sebagai
+   seksi "Ringkasan Buku" di halaman detail buku), tanpa proses ulang
+   dan tanpa memakai kuota lagi.
 
-Cara pasang:
-1. Ekstrak ZIP ini, timpa ke folder project (C:\xampp\htdocs\RuangMembaca).
-2. Jalankan: npm run build
-3. Refresh browser pakai Ctrl+F5.
+Ringkasan dibuat oleh AI Gemini (Google) dalam Bahasa Indonesia modern.
+Teks yang diringkas adalah teks bersih dari PDF (sudah disaring dari
+judul/header dan nomor halaman, sama seperti fitur Dengerin Buku).
 
-Tidak ada perubahan database, tidak perlu migrate/seeder apa pun.
-Catatan: kartu buku jadi lebih tinggi dari sebelumnya - itu wajar,
-karena cover buku memang portrait. Jumlah kolom grid tidak berubah.
+CARA PASANG
+1. Ekstrak ZIP ini ke folder project (C:\xampp\htdocs\RuangMembaca),
+   timpa file yang sama.
+2. Jalankan:  php artisan migrate
+   (patch ini ada 1 migration baru: tabel book_summaries.
+   JANGAN migrate:fresh — data lama hilang.)
+3. Jalankan:  npm run build
+4. Pasang API key Gemini (lihat langkah di bawah), lalu restart
+   php artisan serve dan refresh browser (Ctrl+F5).
+
+CARA PASANG API KEY GEMINI (sekali saja)
+1. Buka https://aistudio.google.com/apikey — masuk dengan akun Google.
+2. Klik "Create API key", lalu salin key-nya.
+3. Buka file .env di folder project, tambahkan baris ini:
+     GEMINI_API_KEY=isi_key_kamu_di_sini
+     GEMINI_MODEL=gemini-flash-lite-latest
+4. Simpan, restart php artisan serve. Selesai — fitur langsung hidup.
+
+CATATAN KUOTA & BIAYA
+- Key dari Google AI Studio (jalur gratis) tidak menarik biaya; yang
+  terpakai adalah kuota gratis harian. Ringkasan 1 halaman / rentang
+  memakai kuota kecil; ringkasan seluruh buku memakai kuota lebih
+  besar TAPI hanya sekali per buku karena hasilnya disimpan.
+- Selama API key belum dipasang, tombol Ringkasan tetap muncul dan
+  menampilkan pesan "Fitur ringkasan belum diatur (API key belum
+  dipasang admin)." — situs tidak error.
+- Kalau kuota harian habis, muncul pesan "Kuota ringkasan hari ini
+  habis, coba lagi besok." Ringkasan buku yang sudah tersimpan tetap
+  bisa dibaca seperti biasa.
+- JANGAN membagikan API key ke siapa pun dan jangan upload file .env
+  ke GitHub.
+
+CARA COPOT FITUR INI (kalau tidak cocok)
+Fitur ini dibuat mudah dicabut. Hapus file-file berikut:
+- app\Http\Controllers\SummaryController.php
+- app\Models\BookSummary.php
+- database\migrations\2024_01_01_000026_create_book_summaries_table.php
+  (boleh dihapus SETELAH tabelnya di-drop, atau biarkan saja)
+Dan kembalikan 7 file yang ditimpa patch ini dari cadangan/Git:
+  routes\web.php, config\services.php, app\Models\Book.php,
+  app\Http\Controllers\CatalogController.php,
+  app\Http\Controllers\ReaderController.php,
+  resources\js\Pages\Reader\Show.jsx,
+  resources\js\Pages\Books\Show.jsx
+Tabel book_summaries di database BOLEH dibiarkan (tidak mengganggu
+apa pun) atau di-drop manual lewat phpMyAdmin. Baris GEMINI_* di .env
+juga boleh dibiarkan. Setelah copot: php artisan migrate tidak perlu,
+cukup npm run build ulang.
+
+ISI FILE PATCH
+Baru:
+- app\Http\Controllers\SummaryController.php
+- app\Models\BookSummary.php
+- database\migrations\2024_01_01_000026_create_book_summaries_table.php
+Diubah:
+- routes\web.php (2 route baru: ringkasan & ringkasan-buku)
+- config\services.php (blok gemini)
+- .env.example (contoh GEMINI_API_KEY & GEMINI_MODEL)
+- app\Models\Book.php (relasi summary)
+- app\Http\Controllers\CatalogController.php (prop ringkasan ke detail buku)
+- app\Http\Controllers\ReaderController.php (prop ringkasan ke reader)
+- resources\js\Pages\Reader\Show.jsx (tombol + panel Ringkasan)
+- resources\js\Pages\Books\Show.jsx (seksi "Ringkasan Buku")

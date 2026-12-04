@@ -33,7 +33,7 @@ class HomeController extends Controller
             'popularBooks' => Book::published()->with(['author', 'categories'])->withAvg('ratings', 'score')->orderByDesc('reader_count')->limit(8)->get(),
             'featuredBooks' => Book::published()->with(['author', 'categories'])->withAvg('ratings', 'score')->where('is_featured', true)->limit(4)->get(),
             'recommendations' => $recommendations,
-            'categories' => Category::withCount('books')->get(),
+            'categories' => Category::withCount(['books' => fn ($q) => $q->where('status', 'published')])->orderByDesc('books_count')->orderBy('name')->get(),
             'stats' => [
                 'books' => Book::published()->count(),
                 'authors' => Author::count(),

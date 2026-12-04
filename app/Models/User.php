@@ -6,6 +6,7 @@ use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -14,7 +15,7 @@ class User extends Authenticatable implements FilamentUser
 {
     use HasApiTokens, HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'email', 'password', 'role', 'avatar', 'bio', 'phone', 'is_active', 'google_id'];
+    protected $fillable = ['name', 'email', 'password', 'role', 'avatar', 'bio', 'phone', 'is_active', 'google_id', 'is_author'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -22,6 +23,7 @@ class User extends Authenticatable implements FilamentUser
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
         'is_active' => 'boolean',
+        'is_author' => 'boolean',
     ];
 
     public function canAccessPanel(Panel $panel): bool
@@ -32,6 +34,36 @@ class User extends Authenticatable implements FilamentUser
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
+    }
+
+    public function isAuthor(): bool
+    {
+        return (bool) $this->is_author;
+    }
+
+    public function authorApplications(): HasMany
+    {
+        return $this->hasMany(AuthorApplication::class);
+    }
+
+    public function authorApplication(): HasOne
+    {
+        return $this->hasOne(AuthorApplication::class)->latestOfMany();
+    }
+
+    public function approvedApplication(): ?AuthorApplication
+    {
+        return $this->authorApplications()->where('status', 'approved')->latest()->first();
+    }
+
+    public function penName(): ?string
+    {
+        return $this->approvedApplication()?->pen_name;
+    }
+
+    public function submittedBooks(): HasMany
+    {
+        return $this->hasMany(Book::class, 'submitted_by');
     }
 
     public function ratings(): HasMany

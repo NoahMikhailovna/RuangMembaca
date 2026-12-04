@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\BookResource\Pages;
 use App\Models\Book;
+use App\Notifications\AuthorStatusNotification;
 use Filament\Forms;
 use Filament\Actions;
 use Filament\Schemas\Components\Utilities\Set;
@@ -36,7 +37,7 @@ class BookResource extends Resource
                 Forms\Components\TextInput::make('page_count')->numeric()->default(0),
                 Forms\Components\Select::make('categories')->relationship('categories', 'name')->multiple()->preload(),
                 Forms\Components\Toggle::make('is_featured')->label('Pilihan'),
-                Forms\Components\Select::make('status')->options(['published' => 'Published', 'draft' => 'Draft'])->default('published')->required(),
+                Forms\Components\Select::make('status')->options(['published' => 'Published', 'draft' => 'Draft', 'pending' => 'Menunggu Review', 'rejected' => 'Ditolak'])->default('published')->required(),
         ]);
     }
 
@@ -44,12 +45,40 @@ class BookResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('title')->searchable()->sortable(), Tables\Columns\TextColumn::make('author.name')->searchable(), Tables\Columns\TextColumn::make('reader_count')->numeric()->sortable(), Tables\Columns\TextColumn::make('download_count')->numeric(), Tables\Columns\BadgeColumn::make('status'),
+                Tables\Columns\TextColumn::make('title')->searchable()->sortable(), Tables\Columns\TextColumn::make('author.name')->searchable(), Tables\Columns\TextColumn::make('submitter.name')->label('Pengirim')->placeholder('Admin'), Tables\Columns\TextColumn::make('reader_count')->numeric()->sortable(), Tables\Columns\TextColumn::make('download_count')->numeric(), Tables\Columns\BadgeColumn::make('status')->colors(['success' => 'published', 'warning' => 'pending', 'danger' => 'rejected', 'gray' => 'draft']),
             ])
             ->filters([
-                //
+                Tables\Filters\SelectFilter::make('status')->options(['published' => 'Published', 'draft' => 'Draft', 'pending' => 'Menunggu Review', 'rejected' => 'Ditolak']),
             ])
             ->recordActions([
+                Actions\Action::make('approveBook')
+                    ->label('Setujui Terbit')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->visible(fn (Book $record) => $record->status === 'pending')
+                    ->requiresConfirmation()
+                    ->action(function (Book $record) {
+                        $record->update(['status' => 'published']);
+                        $record->submitter?->notify(new AuthorStatusNotification(
+                            'book_approved',
+                            'Karyamu "'.$record->title.'" sudah disetujui dan sekarang tayang di katalog Ruang Membaca.',
+                            route('books.show', $record)
+                        ));
+                    }),
+                Actions\Action::make('rejectBook')
+                    ->label('Tolak Karya')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->visible(fn (Book $record) => $record->status === 'pending')
+                    ->requiresConfirmation()
+                    ->action(function (Book $record) {
+                        $record->update(['status' => 'rejected']);
+                        $record->submitter?->notify(new AuthorStatusNotification(
+                            'book_rejected',
+                            'Karyamu "'.$record->title.'" belum disetujui admin untuk diterbitkan.',
+                            route('author.works')
+                        ));
+                    }),
                 Actions\EditAction::make(),
                 Actions\DeleteAction::make(),
             ])

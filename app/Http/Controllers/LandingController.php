@@ -16,7 +16,7 @@ class LandingController extends Controller
         return Inertia::render('Landing', [
             'featuredBooks' => Book::published()->with(['author', 'categories'])->withAvg('ratings', 'score')
                 ->orderByDesc('reader_count')->limit(6)->get(),
-            'categories' => Category::withCount('books')->get(),
+            'categories' => Category::withCount(['books' => fn ($q) => $q->where('status', 'published')])->orderByDesc('books_count')->orderBy('name')->get(),
             'stats' => [
                 'books' => Book::published()->count(),
                 'authors' => Author::count(),

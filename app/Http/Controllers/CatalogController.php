@@ -33,7 +33,7 @@ class CatalogController extends Controller
 
         return Inertia::render('Catalog/Index', [
             'books' => $query->paginate(12)->withQueryString(),
-            'categories' => Category::withCount('books')->get(),
+            'categories' => Category::withCount(['books' => fn ($q) => $q->where('status', 'published')])->orderByDesc('books_count')->orderBy('name')->get(),
             'filters' => $request->only(['search', 'category', 'sort']),
             'totalBooks' => Book::published()->count(),
         ]);
@@ -41,8 +41,12 @@ class CatalogController extends Controller
 
     public function show(Book $book): Response
     {
-        abort_unless($book->status === 'published' || (auth()->check() && auth()->user()->isAdmin()), 404);
-        $book->increment('view_count');
+        $viewer = auth()->user();
+        $canPreview = $viewer && ($viewer->isAdmin() || $viewer->id === $book->submitted_by);
+        abort_unless($book->status === 'published' || $canPreview, 404);
+        if ($book->status === 'published') {
+            $book->increment('view_count');
+        }
         $book->load(['author', 'categories', 'reviews.user', 'comments.user', 'comments.replies.user'])
             ->loadAvg('ratings', 'score')
             ->loadCount('ratings');
@@ -51,10 +55,16 @@ class CatalogController extends Controller
 
         return Inertia::render('Books/Show', [
             'book' => $book,
+            'book_summary' => $book->summary()->value('summary'),
+            'submitter' => $book->submitted_by ? [
+                'id' => $book->submitted_by,
+                'pen_name' => $book->author?->name,
+            ] : null,
             'userState' => $user ? [
                 'isFavorite' => $user->favorites()->where('book_id', $book->id)->exists(),
                 'isWishlist' => $user->wishlists()->where('book_id', $book->id)->exists(),
                 'myRating' => optional($user->ratings()->where('book_id', $book->id)->first())->score,
+                'myReview' => $user->reviews()->where('book_id', $book->id)->first(['id', 'body']),
                 'progress' => $user->readingProgress()->where('book_id', $book->id)->first(),
             ] : null,
             'related' => Book::published()->with(['author', 'categories'])

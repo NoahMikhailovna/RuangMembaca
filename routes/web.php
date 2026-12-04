@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ModerationController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AuthorController;
 use App\Http\Controllers\BookmarkController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CommentController;
@@ -15,6 +16,8 @@ use App\Http\Controllers\RatingController;
 use App\Http\Controllers\ReaderController;
 use App\Http\Controllers\ReadingProgressController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\SummaryController;
+use App\Http\Controllers\UserProfileController;
 use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,6 +25,8 @@ Route::get('/', [LandingController::class, 'index'])->name('landing');
 Route::get('/beranda', [HomeController::class, 'index'])->name('home');
 Route::get('/katalog', [CatalogController::class, 'index'])->name('catalog.index');
 Route::get('/buku/{book:slug}', [CatalogController::class, 'show'])->name('books.show');
+Route::get('/penulis/{user}', [AuthorController::class, 'publicProfile'])->name('author.profile');
+Route::get('/pengguna/{user}', [UserProfileController::class, 'show'])->name('users.profile');
 Route::get('/buku/{book:slug}/unduh', [ReaderController::class, 'download'])->middleware('auth')->name('books.download');
 
 Route::middleware('guest')->group(function () {
@@ -39,6 +44,8 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 
 Route::middleware('auth')->group(function () {
     Route::get('/baca/{book:slug}', [ReaderController::class, 'show'])->name('reader.show');
+    Route::post('/buku/{book}/ringkasan', [SummaryController::class, 'store'])->name('books.summary');
+    Route::post('/buku/{book}/ringkasan-buku', [SummaryController::class, 'storeBook'])->name('books.summary.book');
     Route::get('/baca/{book:slug}/pdf', [ReaderController::class, 'streamPdf'])->name('books.pdf');
     Route::post('/buku/{book}/rating', [RatingController::class, 'store'])->name('books.rating');
     Route::post('/buku/{book}/ulasan', [ReviewController::class, 'store'])->name('books.reviews.store');
@@ -66,6 +73,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifikasi/baca-semua', [NotificationController::class, 'markAllRead'])->name('notifications.readAll');
     Route::post('/notifikasi/{id}/baca', [NotificationController::class, 'markRead'])->name('notifications.read');
+
+    Route::get('/jadi-penulis', [AuthorController::class, 'applyForm'])->name('author.apply');
+    Route::post('/jadi-penulis', [AuthorController::class, 'applyStore'])->name('author.apply.store');
+    Route::get('/karya-saya', [AuthorController::class, 'myWorks'])->name('author.works');
+    Route::get('/upload-karya', [AuthorController::class, 'uploadForm'])->name('author.upload');
+    Route::post('/upload-karya', [AuthorController::class, 'uploadStore'])->name('author.upload.store');
 
     Route::get('/profil', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profil', [ProfileController::class, 'update'])->name('profile.update');

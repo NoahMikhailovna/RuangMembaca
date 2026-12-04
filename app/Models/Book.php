@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Book extends Model
 {
@@ -15,7 +16,7 @@ class Book extends Model
     protected $fillable = [
         'author_id', 'title', 'slug', 'synopsis', 'cover_path', 'pdf_path', 'isbn',
         'publisher', 'published_year', 'page_count', 'language', 'view_count',
-        'reader_count', 'download_count', 'is_featured', 'status',
+        'reader_count', 'download_count', 'is_featured', 'status', 'submitted_by',
     ];
 
     protected $casts = [
@@ -27,6 +28,11 @@ class Book extends Model
     public function author(): BelongsTo
     {
         return $this->belongsTo(Author::class);
+    }
+
+    public function submitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by');
     }
 
     public function categories(): BelongsToMany
@@ -57,6 +63,11 @@ class Book extends Model
     public function readingProgress(): HasMany
     {
         return $this->hasMany(ReadingProgress::class);
+    }
+
+    public function summary(): HasOne
+    {
+        return $this->hasOne(BookSummary::class);
     }
 
     public function getAverageRatingAttribute(): float
