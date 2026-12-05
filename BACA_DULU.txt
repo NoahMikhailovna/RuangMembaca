@@ -1,10 +1,11 @@
-PATCH PERBAIKAN RONDE 2 — RUANG 3D RUANG MEMBACA
+PATCH PERBAIKAN RONDE 3 — RUANG 3D RUANG MEMBACA
 ==================================================
 
 ISI: 1 file — resources/js/Pages/Museum/Index.jsx
-     (sudah berisi SEMUA patch sampai Perbaikan Ronde 1 + Ronde 2)
+     (sudah berisi SEMUA patch sampai Perbaikan Ronde 2 +
+     perbaikan jam dinding + Ronde 3 ini)
 
-SYARAT: Patch Perbaikan Ronde 1 SUDAH terpasang.
+SYARAT: Patch Perbaikan Ronde 2 SUDAH terpasang.
 TIDAK ada migration. TIDAK ada file backend yang berubah.
 
 CARA PASANG:
@@ -14,56 +15,52 @@ CARA PASANG:
 3. Restart:   php artisan serve   (Ctrl+C lalu jalankan lagi)
 4. Refresh browser (Ctrl+F5) dan masuk Ruang 3D.
 
-YANG DIPERBAIKI DI RONDE 2:
-1. PINTU — daun terbuka kini menempel RATA, lubang bersih:
-   - Pintu HALAMAN kini membuka PENUH 180° (dulu cuma ±112°,
-     daunnya menggantung diagonal di ambang = "sisa" itu). Daun
-     terlipat rata menempel dinding selatan di samping lubang.
-   - Pintu Ruang Artikel DIPERBAIKI engselnya: versi Ronde 1
-     engselnya salah sisi sehingga daun terbuka menancap tegak
-     lurus ke dalam ruangan. Sekarang dicerminkan dari pintu
-     Ruang Zine: terbuka rata menempel dinding selatan ruangan.
-   - Tooltip pintu tidak salah lagi: ada bidang pukul tak terlihat
-     menutup tiap lubang pintu (HALAMAN + 2 archway), jadi dari
-     luar gedung kursor di area pintu selalu membaca "Pintu ke
-     Halaman", bukan lagi "Rak Buku" di baliknya.
-2. JENDELA ASLI dua arah:
-   - Jendela barat aula: lukisan pemandangan palsu (matahari +
-     bukit) DIBUANG, diganti kaca transparan beneran — dari dalam
-     terlihat langit kubah, horizon & pepohonan luar yang asli,
-     ikut terang/gelap fase waktu.
-   - Dua jendela fasad selatan kini jendela SUNGGUHAN: dinding
-     selatan berlubang di posisi yang sama persis (di atas Meja
-     Penulis & Rak Saya), lengkap kusen luar-dalam, rangka ungkap,
-     kaca & palang silang. Dari dalam bisa melihat halaman lewat
-     jendela ini. Plakat MEJA PENULIS & RAK SAYA digeser naik ke
-     atas jendelanya (dulu persis menutupi posisi lubang).
-     Jendela BUKAN jalan: dinding tetap menahan pemain.
-3. "BUG IJO" hilang: pita atas pagar tanaman dulu lebih lebar
-   dari badannya dan menembus dinding selatan gedung — dari dalam
-   tampak sebagai strip hijau melayang di atas wainscot. Sekarang
-   pita atas sama lebar dengan badan pagar, dan pagar depan
-   digeser 6 cm menjauhi gedung: tidak ada lagi bagian pagar
-   yang melintasi bidang dinding.
-4. KURSI TIDAK TEMBUS lagi: 4 kursi Ruang Artikel kini punya
-   collider. Sekalian 4 tanaman hias (2 di aula, 1 di Ruang Zine,
-   1 di Ruang Artikel) yang sebelumnya juga bisa ditembus.
-   Collider lama & jalur pintu/archway tidak berubah.
-5. CINCIN HORIZON: pohon tidak lagi menembus bangunan. Pohon &
-   bangunan kini di dua cincin terpisah tegas (pohon r 28–34 m,
-   bangunan r 44–48 m) — terverifikasi hitungan: jarak bebas
-   minimum kanopi ke bangunan 5,28 m, tidak mungkin beririsan.
-   (Catatan: batas jalan pemain TIDAK berubah sama sekali —
-   tetap pagar halaman, sesuai konfirmasi: screenshot kemarin
-   diambil dari dalam halaman.)
-6. JARAK INTERAKSI MAKSIMUM 4 m untuk SEMUA objek hover/klik
-   (buku, panel, pintu, kucing, NPC, lukisan, gerbang, plakat):
-   dari jauh tidak ada tooltip & tidak bisa diklik — harus
-   didekati dulu, seperti jarak elus kucing (3,5 m). Pintu
-   otomatis & ambil bola basket tidak berubah.
+YANG DIPERBAIKI DI RONDE 3:
 
-CATATAN UJI: patch ini lolos build produksi penuh di salinan uji
-Muse. Render 3D langsung tidak bisa dijalankan di mesin Muse
-(proteksi WebGL browser VM), jadi uji visual pertama tetap di
-laptop kamu — kabari kalau ada yang masih aneh, sertakan
-screenshot seperti biasa.
+1. PINTU HALAMAN — lubang bersih total & daun rata beneran:
+   - Biang panel cokelat yang menutup +-40% bagian bawah lubang
+     pintu ketemu: PLINT + LIS EKSTERIOR di muka luar dinding
+     selatan selama ini membentang PENUH 13,3 m MELINTASI lubang
+     pintu (di z 5.04, setinggi wainscot). Sekarang keduanya
+     terputus tepat di tepi lubang pintu — dari dalam, lubang
+     yang terbuka tembus bersih dari atas sampai lantai ke
+     halaman. Tampilan fasad dari luar tidak berubah.
+   - Daun pintu sekarang DIJAMIN istirahat rata: animasi buka
+     dikunci (snap) ke tepat 180° (sebelumnya pendekatan
+     asimtotik, tidak pernah mencapai 180° persis), dan pintu
+     TIDAK lagi mulai menutup saat kamu mundur 2,5 m untuk
+     melihatnya — dulu di jarak pandang normal itu daun
+     tertangkap di tengah ayunan +-120° sehingga tampak
+     mengambang diagonal. Ambang tutup sekarang 3,6 m: pintu
+     tetap terbuka penuh selama kamu masih di sekitarnya.
+   - Pintu archway (Ruang Zine & Ruang Artikel) sekalian
+     diluruskan: sudut buka kini tepat 90° (dulu 88,8°) dan
+     posisi engsel digeser 3 cm — daun terbuka tidak lagi
+     menembus wainscot ruangan samping 7 mm; kini sejajar
+     dinding dengan celah rata 2,3 cm.
+
+2. RUANG ARTIKEL — pajangan tidak lagi menembus kertas:
+   - Tumpukan kertas di meja baca yang ditabrak pajangan
+     artikel berdiri digeser ke posisi bebas (jarak ke pajangan
+     sekarang 0,80 m, sebelumnya cuma 0,28 m dan bidang pajangan
+     memotong masuk ke tumpukan). Alas pajangan juga diangkat
+     5 mm supaya rata tepat di permukaan meja.
+   - Bingkai sampul di papan pajang dinding timur: baris atas
+     & bawah selama ini SALING MENEMBUS 0,17 m (bingkai 1,27 m
+     dipasang dengan jarak baris 1,10 m). Sampul diperkecil
+     sedikit dan baris direnggangkan — sekarang ada celah
+     bersih 5 cm antarbingkai.
+
+3. KEDAP-KEDIP COKELAT DI AULA — hilang:
+   - Penyebabnya: ujung-ujung BALOK PLAFON berhenti tepat di
+     bidang dinding, jadi muka ujung balok berhimpit persis
+     dengan bidang dinding (z-fighting — dua permukaan di titik
+     yang sama berebut tampil, hasilnya bercak cokelat yang
+     kedap-kedip di sambungan atas dinding).
+   - Semua balok plafon di ketiga ruangan dipendekkan 10 cm:
+     ujung balok kini berhenti 5 cm sebelum dinding. Tidak ada
+     lagi permukaan yang berhimpit, kedipan hilang, tampilan
+     balok tidak berubah dari bawah.
+
+CATATAN: jam dinding TIDAK diubah di ronde ini (sudah di
+posisi barunya di dinding utara sebelah timur Rak Buku).

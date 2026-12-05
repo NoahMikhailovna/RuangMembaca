@@ -314,7 +314,13 @@ function buildRoom(THREE, container, data, hooks) {
     const ceiling = new THREE.Mesh(track(new THREE.PlaneGeometry(13, 10)), std({ color: 0xefe7d7, roughness: 1 }));
     ceiling.rotation.x = Math.PI / 2; ceiling.position.y = 4.4;
     room.add(ceiling);
-    [-3, 0, 3].forEach((z) => addBox(13, 0.18, 0.24, woodDark, 0, 4.28, z));
+    // Balok plafon DIPENDEKKAN (13 -> 12.9): versi lama ujung balok
+    // berhenti TEPAT di bidang dinding timur/barat (x +-6.5) sehingga
+    // muka ujung balok KOPLANAR dengan bidang dinding -> z-fighting
+    // (bercak cokelat kedap-kedip di sambungan atas dinding-plafon).
+    // Kini ujung balok berhenti 5 cm sebelum bidang dinding: tidak
+    // ada lagi dua muka yang berhimpit di titik itu.
+    [-3, 0, 3].forEach((z) => addBox(12.9, 0.18, 0.24, woodDark, 0, 4.28, z));
 
     // Dinding dua sisi: dinding barat & timur kini berbagi dengan
     // ruangan baru di baliknya, jadi harus terlihat dari dua arah.
@@ -780,8 +786,16 @@ function buildRoom(THREE, container, data, hooks) {
         slab.position.set(rx, 4.5, rz);
         room.add(slab);
     });
-    addBox(13.3, 1.02, 0.07, wood, 0, 0.59, 5.04);
-    addBox(13.3, 0.07, 0.08, woodDark, 0, 1.13, 5.04);
+    // Plint & lis eksterior kini TERPUTUS di lubang pintu (x
+    // -0.67..0.67): versi lama keduanya membentang PENUH 13.3 m
+    // MELINTASI lubang pintu, sehingga dari dalam, +-40% bagian
+    // bawah lubang pintu yang terbuka tertutup panel cokelat
+    // setinggi wainscot ini. Kini dua segmen berhenti tepat di tepi
+    // lubang; rentang luar total tetap sama (x -6.65..6.65).
+    addBox(5.98, 1.02, 0.07, wood, -3.66, 0.59, 5.04);
+    addBox(5.98, 1.02, 0.07, wood, 3.66, 0.59, 5.04);
+    addBox(5.98, 0.07, 0.08, woodDark, -3.66, 1.13, 5.04);
+    addBox(5.98, 0.07, 0.08, woodDark, 3.66, 1.13, 5.04);
     // Dua jendela fasad selatan kini JENDELA ASLI dua arah: lempeng
     // solid + kaca tempelan lama diganti bingkai empat sisi, rangka
     // ungkap, kaca & palang silang tepat di bidang lubang dinding
@@ -1308,7 +1322,10 @@ function buildRoom(THREE, container, data, hooks) {
         c.rotation.x = Math.PI / 2;
         c.position.set(cx, 4.4, cz);
         room.add(c);
-        [-1.5, 1.5].forEach((dz) => addBox(8, 0.18, 0.24, woodDark, cx, 4.28, cz + dz));
+        // Balok dipendekkan 8 -> 7.9: ujungnya berhenti 5 cm sebelum
+        // bidang dinding kedua sisi (dulu pas koplanar -> z-fighting
+        // di sambungan plafon, kelas masalah yang sama seperti aula).
+        [-1.5, 1.5].forEach((dz) => addBox(7.9, 0.18, 0.24, woodDark, cx, 4.28, cz + dz));
     };
     const addPendant = (x, z) => {
         const light = new THREE.PointLight(0xffd9a0, 11, 9.5, 2);
@@ -1390,15 +1407,15 @@ function buildRoom(THREE, container, data, hooks) {
         room.add(pivot);
         const leafMat = std({ color: 0x7c2d12, roughness: 0.7 });
         const leafMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.055, 2.3, 1.18)), leafMat);
-        leafMesh.position.set(0, 1.15, leafDirZ * 0.6);
+        leafMesh.position.set(0, 1.15, leafDirZ * 0.59);
         pivot.add(leafMesh);
         const panelGeoA = track(new THREE.BoxGeometry(0.03, 0.8, 0.86));
         const panelX = hingeX > 0 ? -0.045 : 0.045; // panel menonjol ke sisi aula
         const pTop = new THREE.Mesh(panelGeoA, wood);
-        pTop.position.set(panelX, 1.58, leafDirZ * 0.6);
+        pTop.position.set(panelX, 1.58, leafDirZ * 0.59);
         pivot.add(pTop);
         const pBot = new THREE.Mesh(panelGeoA, wood);
-        pBot.position.set(pTop.position.x, 0.62, leafDirZ * 0.6);
+        pBot.position.set(pTop.position.x, 0.62, leafDirZ * 0.59);
         pivot.add(pBot);
         const knobM = new THREE.Mesh(
             track(new THREE.SphereGeometry(0.045, 12, 10)),
@@ -1413,25 +1430,30 @@ function buildRoom(THREE, container, data, hooks) {
         });
         return pivot;
     };
-    // Barat: engsel di tiang utara (-6.5, -4.92), daun menutup ke
+    // Barat: engsel di tiang utara (-6.5, -4.89), daun menutup ke
     // selatan, membuka mengayun ke dalam Ruang Zine (rotasi -y) dan
     // beristirahat RATA menempel muka dalam dinding utara Ruang
     // Zine — lubang pintu bersih, tidak ada sisa daun di ambang.
-    // Timur: DIPERBAIKI — versi lama berengsel di tiang utara
-    // (6.5, 3.78) dengan rotasi +y sehingga daun terbuka justru
-    // MENANCAP tegak lurus ke dalam Ruang Artikel (sisa lempeng
-    // besar di ambang yang dikeluhkan user). Kini dicerminkan dari
-    // pintu barat: engsel di tiang SELATAN (6.5, 4.92), daun
-    // menutup ke utara (leafDirZ -1), membuka rotasi -y mengayun
-    // ke dalam Ruang Artikel dan beristirahat rata menempel muka
-    // dalam dinding selatannya (z 4.92, sejajar dinding z 5).
+    // Timur: dicerminkan dari pintu barat: engsel di tiang SELATAN
+    // (6.5, 4.89), daun menutup ke utara (leafDirZ -1), membuka
+    // rotasi -y mengayun ke dalam Ruang Artikel dan beristirahat
+    // rata menempel muka dalam dinding selatannya.
+    // RONDE 3 — angka istirahat dikoreksi: sudut buka kini TEPAT
+    // pi/2 (dulu 1.55 rad = 88.8°, miring 1.2°) dan pivot digeser
+    // dari z +-4.92 ke +-4.89 dengan offset daun 0.60 -> 0.59. Daun
+    // lama saat terbuka penuh ujungnya MENEMBUS muka wainscot ruang
+    // samping 7 mm (rentang z daun -4.947..-4.868 vs muka wainscot
+    // -4.94); kini rentang z daun -4.917..-4.862: sejajar dinding
+    // (0°), celah rata 2.3 cm dari muka wainscot, nol tembus. Saat
+    // tertutup daun tetap memenuhi lubang (rentang z -4.89..-3.71
+    // & 3.71..4.89; celah ujung 6 cm tertutup tiang kusen yang ada).
     const archDoors = {
         west: {
-            pivot: makeArchDoor(-6.5, -4.92, 1, 'Pintu Ruang Zine', 'west'),
+            pivot: makeArchDoor(-6.5, -4.89, 1, 'Pintu Ruang Zine', 'west'),
             open: 0, target: 0, manualUntil: 0, sign: -1, cx: -6.5, cz: -4.3,
         },
         east: {
-            pivot: makeArchDoor(6.5, 4.92, -1, 'Pintu Ruang Artikel', 'east'),
+            pivot: makeArchDoor(6.5, 4.89, -1, 'Pintu Ruang Artikel', 'east'),
             open: 0, target: 0, manualUntil: 0, sign: -1, cx: 6.5, cz: 4.35,
         },
     };
@@ -1603,7 +1625,16 @@ function buildRoom(THREE, container, data, hooks) {
         bulb.position.y = 1.1;
         lg.add(bulb);
     });
-    [[9.9, 1.62, 0.2], [11.15, 2.42, -0.15], [10.55, 1.58, 0.35]].forEach(([sx, sz, ry]) => {
+    // RONDE 3: tumpukan kertas kedua DIGESER (11.15, 2.42) ->
+    // (11.7, 2.38). Posisi lama berjarak hanya 0.28 m dari pajangan
+    // artikel berdiri kedua (10.9, 2.3) padahal jumlah jari-jari
+    // tapak keduanya 0.51 m -> bidang pajangan MEMOTONG masuk ke
+    // tumpukan & bagian bawahnya tenggelam di kertas. Posisi baru:
+    // jarak ke pajangan 0.80 m, ke lampu meja 0.43 m, ke tumpukan
+    // lain 1.40 m — semua di atas jumlah jari-jari tapaknya, dan
+    // seluruh lembar tetap di atas meja (tepi maks x 11.90 < 12.3,
+    // z 2.63 < 2.7).
+    [[9.9, 1.62, 0.2], [11.7, 2.38, -0.15], [10.55, 1.58, 0.35]].forEach(([sx, sz, ry]) => {
         for (let i = 0; i < 4; i++) {
             const p = addBox(0.34, 0.018, 0.46, pagesMat, sx, 0.815 + i * 0.019, sz);
             p.rotation.y = ry + i * 0.06;
@@ -1611,7 +1642,9 @@ function buildRoom(THREE, container, data, hooks) {
     });
     articleDisplay.slice(8, 10).forEach((a, i) => {
         const m = makeBook(a, i + 21, 0.44, 0.62, 0.04);
-        m.position.set(10.15 + i * 0.75, 1.11, 2.3);
+        // y 1.11 -> 1.115: alas pajangan kini rata TEPAT di permukaan
+        // meja (0.805); dulu alasnya tenggelam 5 mm ke dalam meja.
+        m.position.set(10.15 + i * 0.75, 1.115, 2.3);
         m.rotation.y = i === 0 ? 0.22 : -0.18;
         room.add(m);
     });
@@ -1628,8 +1661,15 @@ function buildRoom(THREE, container, data, hooks) {
     articleDisplay.slice(0, 8).forEach((a, i) => {
         const col = i % 4;
         const row = Math.floor(i / 4);
-        const f = makeFramedCover(a, i + 5, 0.8, 1.14);
-        f.position.set((col - 1.5) * 1.18, row === 0 ? 0.54 : -0.56, 0.05);
+        // RONDE 3: sampul diperkecil (0.8x1.14 -> 0.7x1.0) dan baris
+        // direnggangkan (0.54/-0.56 -> 0.59/-0.59). Bingkai lama
+        // berukuran 0.93x1.27 dengan jarak baris hanya 1.10 m ->
+        // bingkai baris atas & bawah SALING MENEMBUS 0.17 m (dan
+        // bidang sampulnya koplanar berhimpit -> ikut kedap-kedip).
+        // Kini bingkai 0.83x1.13, jarak baris 1.18 m (celah 5 cm),
+        // ujung bingkai +-1.155 tetap di dalam papan (+-1.175).
+        const f = makeFramedCover(a, i + 5, 0.7, 1.0);
+        f.position.set((col - 1.5) * 1.18, row === 0 ? 0.59 : -0.59, 0.05);
         boardGroup.add(f);
     });
     const articlePlaque = makePlaque('RUANG ARTIKEL', 'Jurnal open-access pilihan', 3.4, 0.62);
@@ -2088,7 +2128,17 @@ function buildRoom(THREE, container, data, hooks) {
     let clockHands = null;
     {
         const clockG = new THREE.Group();
-        clockG.position.set(3.9, 3.42, -4.92);
+        // DIPINDAH dari (3.9, 3.42): di sana separuh bawah jam
+        // (pusat 3.42, radius rim 0.46 → bawah 2.96) tenggelam di
+        // balik Rak Buku (rentang x rak -4.8..4.8, tinggi 3.30,
+        // panel belakang z -4.90) — muka jam tertutup rak dari
+        // sudut pandang pemain. Kini di segmen dinding utara yang
+        // BEBAS di timur rak: x 5.19..6.11 (jarak 0.39 dari tepi
+        // rak 4.8; 0.29 dari tiang sudut 6.4), y 3.04..3.96
+        // (jarak 0.44 ke plafon 4.4) — seluruh muka jam terlihat
+        // utuh dari mana pun pemain berdiri. Logika jarum tidak
+        // berubah.
+        clockG.position.set(5.65, 3.5, -4.92);
         room.add(clockG);
         const rim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.46, 0.46, 0.07, 28)), woodDark);
         rim.rotation.x = Math.PI / 2;
@@ -2413,10 +2463,23 @@ function buildRoom(THREE, container, data, hooks) {
     function updateDoorGate(dt, now) {
         if (!exiting && now > doorManualUntil) {
             const dd = Math.hypot(camera.position.x, camera.position.z - 4.90);
-            if (dd < 1.7) doorOpenTarget = 1;
-            else if (dd > 2.5) doorOpenTarget = 0;
+            // RONDE 3: ambang tutup DILEBARKAN (2.5 -> 3.6 m). Versi
+            // lama membuat pintu mulai menutup begitu pemain mundur
+            // sedikit untuk MELIHAT pintu (jarak pandang normal
+            // 2.5-3 m) — daun tertangkap kamera di tengah ayunan
+            // +-120°, tampak "mengambang diagonal, tidak rata".
+            // Kini pintu tetap terbuka penuh selama pemain masih di
+            // sekitar pintu untuk melihat/melewatinya, dan baru
+            // menutup setelah pemain benar-benar menjauh.
+            if (dd < 2.2) doorOpenTarget = 1;
+            else if (dd > 3.6) doorOpenTarget = 0;
         }
         doorOpenCur += (doorOpenTarget - doorOpenCur) * Math.min(1, dt * 5);
+        // Snap ke target: pendekatan asimtotik tidak pernah mencapai
+        // tepat 1, jadi tanpa ini sudut istirahat selalu kurang dari
+        // pi penuh. Dengan snap, keadaan istirahat terbuka = TEPAT
+        // pi (180°) dan tertutup = tepat 0.
+        if (Math.abs(doorOpenTarget - doorOpenCur) < 0.002) doorOpenCur = doorOpenTarget;
         // Buka PENUH 180° (dulu hanya 1.95 rad ≈ 112° sehingga daun
         // menggantung diagonal menutupi sebagian lubang — "sisa"
         // yang dilihat user). Pada 180° daun terlipat rata ke barat
@@ -2440,11 +2503,19 @@ function buildRoom(THREE, container, data, hooks) {
                 d.target = 1;
             } else if (!exiting && now > d.manualUntil) {
                 const dist = Math.hypot(camera.position.x - d.cx, camera.position.z - d.cz);
-                if (dist < 1.6) d.target = 1;
-                else if (dist > 2.4) d.target = 0;
+                // Ambang tutup dilebarkan juga (2.4 -> 3.2): alasan
+                // sama seperti pintu HALAMAN — daun tidak mulai
+                // menutup saat pemain mundur untuk melihatnya.
+                if (dist < 1.9) d.target = 1;
+                else if (dist > 3.2) d.target = 0;
             }
             d.open += (d.target - d.open) * Math.min(1, dt * 5);
-            d.pivot.rotation.y = d.sign * d.open * 1.55;
+            if (Math.abs(d.target - d.open) < 0.002) d.open = d.target;
+            // Sudut buka penuh kini TEPAT pi/2 (dulu 1.55 rad = 88.8°:
+            // daun istirahat miring 1.2° dari dinding dan ujungnya
+            // menembus wainscot ruang samping 7 mm). Pada pi/2 daun
+            // sejajar persis dinding ujung ruang samping.
+            d.pivot.rotation.y = d.sign * d.open * (Math.PI / 2);
         });
     }
 
