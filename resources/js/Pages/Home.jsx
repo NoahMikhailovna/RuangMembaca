@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { BookOpen, Search, TrendingUp, Users } from 'lucide-react';
@@ -17,7 +17,7 @@ function Section({ title, books }) {
     );
 }
 
-export default function Home({ latestBooks, popularBooks, featuredBooks, recommendations, categories, stats }) {
+export default function Home({ latestBooks, popularBooks, featuredBooks, recommendations, stats }) {
     const [search, setSearch] = useState('');
     const submit = (e) => {
         e.preventDefault();
@@ -45,17 +45,6 @@ export default function Home({ latestBooks, popularBooks, featuredBooks, recomme
                         <div><Users className="mx-auto text-primary" /><p className="mt-1 text-2xl font-extrabold">{stats.users}</p><p className="text-sm text-muted dark:text-darkmuted">Pengguna</p></div>
                         <div><TrendingUp className="mx-auto text-primary" /><p className="mt-1 text-2xl font-extrabold">{stats.readers}</p><p className="text-sm text-muted dark:text-darkmuted">Total Dilihat</p></div>
                     </div>
-                </div>
-            </section>
-
-            <section className="mx-auto max-w-7xl px-4 py-6">
-                <h2 className="mb-4 text-2xl font-extrabold">Kategori Buku</h2>
-                <div className="flex flex-wrap gap-2">
-                    {categories.map((c) => (
-                        <Link key={c.id} href={route('catalog.index', { category: c.slug })} className="rounded-full border border-line bg-white px-4 py-2 font-medium transition hover:border-primary hover:text-primary dark:border-ink-border dark:bg-ink-surface">
-                            {c.name} <span className="text-muted dark:text-darkmuted">({c.books_count})</span>
-                        </Link>
-                    ))}
                 </div>
             </section>
 

@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Book;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class MuseumController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $format = fn (Book $book) => [
+            'title' => $book->title,
+            'slug' => $book->slug,
+            'author' => $book->author?->name,
+            'cover_url' => $this->coverUrl($book->cover_path),
+        ];
+
+        // Dinding Pilihan dulu, supaya rak bisa menghindarinya dan tidak
+        // ada judul yang tampil dua kali di ruangan yang sama.
+        $featured = Book::published()->with('author')
+            ->where('is_featured', true)
+            ->orderByDesc('reader_count')
+            ->limit(5)
+            ->get();
+
+        if ($featured->count() < 3) {
+            $featured = $featured->concat(
+                Book::published()->with('author')
+                    ->whereNotIn('id', $featured->pluck('id'))
+                    ->orderByDesc('reader_count')
+                    ->limit(5 - $featured->count())
+                    ->get()
+            );
+        }
+
+        $featuredBooks = $featured->map($format)->values();
+
+        // RAK BERGILIR: tiap kunjungan rak diisi 24 buku ACAK dari katalog
+        // (di luar buku Dinding Pilihan), bukan lagi 24 buku terlaris yang
+        // sama terus. Kunjungan berikutnya besar kemungkinan menampilkan
+        // buku lain, jadi lama-lama semua buku pernah kepajang di ruangan.
+        // Buku yang tidak tampil di rak tetap bisa dicari lewat katalog.
+        $shelfBooks = Book::published()->with('author')
+            ->whereNotIn('id', $featured->pluck('id'))
+            ->inRandomOrder()
+            ->limit(24)
+            ->get()
+            ->map($format)
+            ->values();
+
+        // Pengaman katalog kecil: kalau buku di luar unggulan kurang dari
+        // 24, lengkapi rak dari buku unggulan yang belum tampil di rak.
+        if ($shelfBooks->count() < 24) {
+            $shelfBooks = $shelfBooks->concat(
+                $featuredBooks->reject(
+                    fn ($book) => $shelfBooks->contains('slug', $book['slug'])
+                )->take(24 - $shelfBooks->count())
+            )->values();
+        }
+
+        // Daftar lengkap untuk panel katalog di dalam Ruang 3D: memilih
+        // buku tidak lagi dilempar ke halaman katalog — semua buku
+        // published bisa dicari & dipilih dari overlay di atas ruangan.
+        $allBooks = Book::published()->with('author')
+            ->orderBy('title')
+            ->get()
+            ->map($format)
+            ->values();
+
+        $user = $request->user();
+
+        // Panel Meja Penulis di dalam Ruang 3D: status penulis & pengajuan
+        // terakhir user (null untuk tamu — panel menampilkan ajakan masuk).
+        $authorPanel = null;
+        if ($user) {
+            $application = $user->authorApplication;
+            $authorPanel = [
+                'is_author' => $user->isAuthor(),
+                'pen_name' => $user->penName(),
+                'application' => $application ? [
+                    'status' => $application->status,
+                    'pen_name' => $application->pen_name,
+                    'genres' => $application->genres,
+                ] : null,
+            ];
+        }
+
+        // Panel Rak Saya di dalam Ruang 3D: data pribadi user login saja
+        // (bookmark, favorit, riwayat bacaan) — untuk tamu dikirim null
+        // supaya tidak ada data pribadi yang bocor ke pengunjung.
+        $myShelf = null;
+        if ($user) {
+            $myShelf = [
+                'bookmarks' => $user->bookmarks()->with('book.author')
+                    ->whereHas('book')
+                    ->orderByDesc('updated_at')
+                    ->limit(12)
+                    ->get()
+                    ->map(fn ($bm) => [
+                        ...$format($bm->book),
+                        'page' => $bm->page,
+                        'label' => $bm->label,
+                    ])
+                    ->values(),
+                'favorites' => $user->favorites()->with('book.author')
+                    ->whereHas('book')
+                    ->latest()
+                    ->limit(12)
+                    ->get()
+                    ->map(fn ($fav) => $format($fav->book))
+                    ->values(),
+                'history' => $user->readingProgress()->with('book.author')
+                    ->whereHas('book')
+                    ->orderByDesc('last_read_at')
+                    ->limit(12)
+                    ->get()
+                    ->map(fn ($prog) => [
+                        ...$format($prog->book),
+                        'current_page' => $prog->current_page,
+                        'total_pages' => $prog->total_pages,
+                        'is_finished' => (bool) $prog->is_finished,
+                    ])
+                    ->values(),
+            ];
+        }
+
+        return Inertia::render('Museum/Index', [
+            'shelfBooks' => $shelfBooks,
+            'featuredBooks' => $featuredBooks,
+            'allBooks' => $allBooks,
+            'totalBooks' => $allBooks->count(),
+            'authorPanel' => $authorPanel,
+            'myShelf' => $myShelf,
+        ]);
+    }
+
+    /**
+     * URL cover mengikuti aturan katalog existing: cover_path adalah path
+     * di disk public sehingga ditampilkan sebagai /storage/<path>; bila
+     * suatu saat isinya URL penuh (http/https), pakai apa adanya.
+     */
+    private function coverUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        return '/storage/'.ltrim($path, '/');
+    }
+}

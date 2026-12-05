@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Bell, BookOpen, Menu, X } from 'lucide-react';
 import DarkModeToggle from '../Components/DarkModeToggle';
 
@@ -7,13 +7,57 @@ export default function AppLayout({ children }) {
     const { auth, unreadNotifications, flash } = usePage().props;
     const [open, setOpen] = useState(false);
     const [showTop, setShowTop] = useState(false);
+    const [mini, setMini] = useState(false);
+    const [holdFull, setHoldFull] = useState(false);
     const [toast, setToast] = useState(null);
+    const lastYRef = useRef(0);
+    const downAccumRef = useRef(0);
 
     useEffect(() => {
-        const onScroll = () => setShowTop(window.scrollY > 400);
-        window.addEventListener('scroll', onScroll);
+        lastYRef.current = window.scrollY;
+        const onScroll = () => {
+            const y = window.scrollY;
+            setShowTop(y > 400);
+            const dy = y - lastYRef.current;
+            if (y < 40) {
+                // Di dekat puncak halaman: navbar selalu tampil penuh.
+                setMini(false);
+                setHoldFull(false);
+                downAccumRef.current = 0;
+            } else if (dy > 0) {
+                downAccumRef.current += dy;
+                // Scroll jelas ke bawah melewati ambang: menyusut jadi logo saja.
+                // Ini juga melepas status "tahan penuh" dari klik logo.
+                if (y > 120 && downAccumRef.current > 10) {
+                    setMini(true);
+                    setHoldFull(false);
+                    setOpen(false);
+                    downAccumRef.current = 0;
+                }
+            } else if (dy < 0) {
+                // Scroll ke atas TIDAK otomatis mengembangkan navbar;
+                // mengembangkan hanya lewat klik logo. Akumulator turun direset.
+                downAccumRef.current = 0;
+            }
+            lastYRef.current = y;
+        };
+        onScroll();
+        window.addEventListener('scroll', onScroll, { passive: true });
         return () => window.removeEventListener('scroll', onScroll);
     }, []);
+
+    const expandFromMini = () => {
+        downAccumRef.current = 0;
+        setMini(false);
+        setHoldFull(true);
+    };
+
+    const collapseToMini = () => {
+        downAccumRef.current = 0;
+        setHoldFull(false);
+        setMini(true);
+        setOpen(false);
+    };
 
     useEffect(() => {
         if (flash?.success) {
@@ -26,17 +70,36 @@ export default function AppLayout({ children }) {
     const nav = [
         ['Beranda', 'home'],
         ['Katalog', 'catalog.index'],
+        ['Ruang 3D', 'museum.index'],
     ];
 
+    const logoClass = 'flex shrink-0 items-center gap-2 font-extrabold text-lg transition-all duration-300 sm:text-xl';
+    const logoInner = (
+        <>
+            <span className="rounded-lg bg-primary p-1.5 text-white"><BookOpen size={20} /></span>
+            Ruang<span className="text-primary">Membaca</span>
+        </>
+    );
+
     return (
-        <div className="min-h-screen bg-white text-black transition-colors dark:bg-ink-bg dark:text-white">
-            <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur dark:border-ink-border dark:bg-ink-bg/90">
-                <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:gap-4">
-                    <Link href={auth.user ? route('home') : route('landing')} className="flex shrink-0 items-center gap-2 text-lg font-extrabold sm:text-xl">
-                        <span className="rounded-lg bg-primary p-1.5 text-white"><BookOpen size={20} /></span>
-                        Ruang<span className="text-primary">Membaca</span>
-                    </Link>
-                    <nav className="hidden items-center gap-6 md:flex">
+        <div className="min-h-screen bg-white pt-3 text-black transition-colors dark:bg-ink-bg dark:text-white sm:pt-4">
+            <header className="sticky top-3 z-40 px-3 sm:top-4 sm:px-4">
+                <div className={`relative mx-auto border border-line/70 bg-white/80 shadow-lg shadow-black/5 backdrop-blur-xl transition-all duration-500 ease-in-out dark:border-ink-border/70 dark:bg-ink-bg/80 ${open && !mini ? 'rounded-[1.75rem]' : 'rounded-full'} ${mini ? 'max-w-[15rem] shadow-xl shadow-black/10 dark:shadow-black/40' : 'max-w-7xl'}`}>
+                <div className={`flex items-center transition-all duration-500 ease-in-out ${mini ? 'justify-center gap-0 px-3 py-2' : 'justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-5'}`}>
+                    {mini ? (
+                        <button type="button" onClick={expandFromMini} title="Buka menu navigasi" aria-label="Buka menu navigasi" aria-expanded="false" className={`${logoClass} cursor-pointer hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary`}>
+                            {logoInner}
+                        </button>
+                    ) : holdFull ? (
+                        <button type="button" onClick={collapseToMini} title="Ciutkan navigasi" aria-label="Ciutkan navigasi" aria-expanded="true" className={`${logoClass} cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary`}>
+                            {logoInner}
+                        </button>
+                    ) : (
+                        <Link href={auth.user ? route('home') : route('landing')} className={logoClass}>
+                            {logoInner}
+                        </Link>
+                    )}
+                    <nav className={`hidden items-center gap-4 overflow-hidden text-[15px] transition-all duration-300 md:flex ${mini ? 'pointer-events-none max-w-0 opacity-0' : 'max-w-[80rem] opacity-100'}`}>
                         {nav.map(([label, name]) => (
                             <Link key={name} href={route(name)} className="font-medium transition hover:text-primary">{label}</Link>
                         ))}
@@ -59,7 +122,7 @@ export default function AppLayout({ children }) {
                             </>
                         )}
                     </nav>
-                    <div className="flex items-center gap-1">
+                    <div className={`flex items-center gap-1 overflow-hidden transition-all duration-300 ${mini ? 'pointer-events-none max-w-0 opacity-0' : 'max-w-[80rem] opacity-100'}`}>
                         <DarkModeToggle />
                         {auth.user ? (
                             <>
@@ -70,7 +133,7 @@ export default function AppLayout({ children }) {
                                 <Link href={route('profile.edit')} className="shrink-0" aria-label="Profil saya">
                                     {auth.user.avatar ? <img src={auth.user.avatar.startsWith('http') ? auth.user.avatar : `/storage/${auth.user.avatar}`} alt={auth.user.name} className="h-9 w-9 rounded-full object-cover" /> : <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-extrabold uppercase text-white">{auth.user.name.charAt(0)}</span>}
                                 </Link>
-                                <Link href={route('profile.edit')} className="hidden font-semibold transition hover:text-primary sm:block">{auth.user.name}</Link>
+                                <Link href={route('profile.edit')} className="hidden max-w-[10rem] truncate font-semibold transition hover:text-primary sm:block">{auth.user.name}</Link>
                                 <Link href={route('logout')} method="post" as="button" className="btn-secondary !px-3 !py-1.5 text-sm max-sm:hidden">Keluar</Link>
                             </>
                         ) : (
@@ -82,8 +145,8 @@ export default function AppLayout({ children }) {
                         <button className="p-2 md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X size={22} /> : <Menu size={22} />}</button>
                     </div>
                 </div>
-                {open && (
-                    <nav className="border-t border-line px-4 py-3 md:hidden dark:border-ink-border">
+                {open && !mini && (
+                    <nav className="border-t border-line/60 px-5 py-3 md:hidden dark:border-ink-border/60">
                         {nav.map(([label, name]) => (
                             <Link key={name} href={route(name)} className="block py-2 font-medium" onClick={() => setOpen(false)}>{label}</Link>
                         ))}
@@ -101,6 +164,10 @@ export default function AppLayout({ children }) {
                         {!auth.user && <Link href={route('register')} className="block py-2 font-medium">Daftar</Link>}
                     </nav>
                 )}
+                {mini && unreadNotifications > 0 && (
+                    <span className="absolute -top-1 right-4 h-3 w-3 rounded-full bg-primary ring-2 ring-white dark:ring-ink-bg" aria-hidden="true" />
+                )}
+                </div>
             </header>
 
             <main>{children}</main>
