@@ -17,7 +17,7 @@ function Section({ title, books }) {
     );
 }
 
-export default function Home({ latestBooks, popularBooks, featuredBooks, recommendations, stats }) {
+export default function Home({ latestBooks, latestArticles, latestZines, popularBooks, featuredBooks, recommendations, stats }) {
     const [search, setSearch] = useState('');
     const submit = (e) => {
         e.preventDefault();
@@ -50,6 +50,8 @@ export default function Home({ latestBooks, popularBooks, featuredBooks, recomme
 
             <Section title="Buku Pilihan" books={featuredBooks} />
             <Section title="Buku Terbaru" books={latestBooks} />
+            <Section title="Artikel Terbaru" books={latestArticles} />
+            <Section title="Zine Terbaru" books={latestZines} />
             <Section title="Buku Terpopuler" books={popularBooks} />
             <Section title="Rekomendasi Untukmu" books={recommendations} />
         </AppLayout>

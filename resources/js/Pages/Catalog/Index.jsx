@@ -18,7 +18,18 @@ export default function Index({ books, categories, filters, totalBooks }) {
                 <h1 className="text-3xl font-extrabold">Katalog Buku</h1>
                 <p className="mt-1 text-muted dark:text-darkmuted">{totalBooks} buku tersedia</p>
 
-                <div className="mt-6 flex flex-col gap-3 md:flex-row">
+                <div className="mt-6 flex flex-wrap gap-2">
+                    {[['', 'Semua'], ['book', 'Buku'], ['article', 'Artikel'], ['zine', 'Zine']].map(([value, label]) => {
+                        const active = (filters.type || '') === value;
+                        return (
+                            <button key={value || 'all'} onClick={() => apply({ type: value })} className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition ${active ? 'border-primary bg-primary text-white' : 'border-line bg-white hover:border-primary hover:text-primary dark:border-ink-border dark:bg-ink-surface'}`}>
+                                {label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                <div className="mt-4 flex flex-col gap-3 md:flex-row">
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
                         <input
@@ -64,8 +75,9 @@ export default function Index({ books, categories, filters, totalBooks }) {
                                     <div className="flex h-20 w-14 shrink-0 items-center justify-center rounded-lg bg-primary px-1 text-center text-[10px] font-bold text-white">{book.title}</div>
                                 )}
                                 <div>
-                                    <p className="font-bold">{book.title}</p>
+                                    <p className="font-bold">{book.title} {book.type === 'article' && <span className="ml-1 rounded-full bg-neutral-900 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-white">Artikel</span>} {book.type === 'zine' && <span className="ml-1 rounded-full bg-amber-400 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-neutral-900">Zine</span>}</p>
                                     <p className="text-sm text-muted dark:text-darkmuted">{book.author?.name} - {book.reader_count} dilihat</p>
+                                    {book.type === 'article' && book.journal_name && <p className="text-xs text-muted dark:text-darkmuted">{book.journal_name}{book.published_year ? ` · ${book.published_year}` : ''}</p>}
                                     <p className="line-clamp-2 text-sm text-muted dark:text-darkmuted">{book.synopsis}</p>
                                 </div>
                             </Link>

@@ -35,6 +35,14 @@ class BookResource extends Resource
                 Forms\Components\TextInput::make('publisher'),
                 Forms\Components\TextInput::make('published_year')->numeric(),
                 Forms\Components\TextInput::make('page_count')->numeric()->default(0),
+                Forms\Components\Select::make('type')->label('Jenis Konten')->options(['book' => 'Buku', 'article' => 'Artikel', 'zine' => 'Zine'])->default('book')->required(),
+                Forms\Components\TextInput::make('journal_name')->label('Nama Jurnal'),
+                Forms\Components\TextInput::make('journal_volume')->label('Volume Jurnal')->maxLength(50),
+                Forms\Components\TextInput::make('journal_issue')->label('Nomor Jurnal')->maxLength(50),
+                Forms\Components\TextInput::make('source_name')->label('Sumber'),
+                Forms\Components\TextInput::make('source_url')->label('URL Sumber')->url(),
+                Forms\Components\Textarea::make('license')->label('Lisensi')->rows(2)->columnSpanFull(),
+                Forms\Components\Select::make('license_tier')->label('Tier Lisensi')->options(['NC' => 'NC (NonCommercial)'])->nullable()->placeholder('—'),
                 Forms\Components\Select::make('categories')->relationship('categories', 'name')->multiple()->preload(),
                 Forms\Components\Toggle::make('is_featured')->label('Pilihan'),
                 Forms\Components\Select::make('status')->options(['published' => 'Published', 'draft' => 'Draft', 'pending' => 'Menunggu Review', 'rejected' => 'Ditolak'])->default('published')->required(),
@@ -45,10 +53,11 @@ class BookResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('title')->searchable()->sortable(), Tables\Columns\TextColumn::make('author.name')->searchable(), Tables\Columns\TextColumn::make('submitter.name')->label('Pengirim')->placeholder('Admin'), Tables\Columns\TextColumn::make('reader_count')->numeric()->sortable(), Tables\Columns\TextColumn::make('download_count')->numeric(), Tables\Columns\BadgeColumn::make('status')->colors(['success' => 'published', 'warning' => 'pending', 'danger' => 'rejected', 'gray' => 'draft']),
+                Tables\Columns\TextColumn::make('title')->searchable()->sortable(), Tables\Columns\TextColumn::make('author.name')->searchable(), Tables\Columns\TextColumn::make('submitter.name')->label('Pengirim')->placeholder('Admin'), Tables\Columns\BadgeColumn::make('type')->label('Jenis')->colors(['gray' => 'book', 'info' => 'article', 'warning' => 'zine']), Tables\Columns\TextColumn::make('license_tier')->label('Tier')->placeholder('—'), Tables\Columns\TextColumn::make('reader_count')->numeric()->sortable(), Tables\Columns\TextColumn::make('download_count')->numeric(), Tables\Columns\BadgeColumn::make('status')->colors(['success' => 'published', 'warning' => 'pending', 'danger' => 'rejected', 'gray' => 'draft']),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('status')->options(['published' => 'Published', 'draft' => 'Draft', 'pending' => 'Menunggu Review', 'rejected' => 'Ditolak']),
+                Tables\Filters\SelectFilter::make('type')->label('Jenis')->options(['book' => 'Buku', 'article' => 'Artikel', 'zine' => 'Zine']),
             ])
             ->recordActions([
                 Actions\Action::make('approveBook')

@@ -1,11 +1,63 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Bell, BookOpen, Menu, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowUp, Bell, BookOpen, CheckCheck, Menu, X } from 'lucide-react';
 import DarkModeToggle from '../Components/DarkModeToggle';
 
 export default function AppLayout({ children }) {
-    const { auth, unreadNotifications, flash } = usePage().props;
+    const { auth, unreadNotifications, recentNotifications, flash } = usePage().props;
     const [open, setOpen] = useState(false);
+    // Panel dropdown notifikasi: dirender lewat portal (fixed) supaya
+    // tidak terpotong overflow-hidden pada klaster navbar — termasuk
+    // saat navbar menyusut jadi gelembung mini (lonceng digantikan
+    // titik merah yang juga membuka panel ini).
+    const [notifOpen, setNotifOpen] = useState(false);
+    const [notifPos, setNotifPos] = useState({ top: 76, right: 16 });
+    const bellRef = useRef(null);
+    const dotRef = useRef(null);
+    const notifPanelRef = useRef(null);
+
+    const openNotifFrom = (el) => {
+        if (notifOpen) {
+            setNotifOpen(false);
+            return;
+        }
+        if (el) {
+            const r = el.getBoundingClientRect();
+            const width = Math.min(360, window.innerWidth - 24);
+            const right = Math.max(12, Math.min(window.innerWidth - r.right, window.innerWidth - width - 12));
+            setNotifPos({ top: Math.round(r.bottom + 10), right: Math.round(right) });
+        }
+        setNotifOpen(true);
+    };
+
+    useEffect(() => {
+        if (!notifOpen) return undefined;
+        const onDown = (e) => {
+            if (notifPanelRef.current && notifPanelRef.current.contains(e.target)) return;
+            if (bellRef.current && bellRef.current.contains(e.target)) return;
+            if (dotRef.current && dotRef.current.contains(e.target)) return;
+            setNotifOpen(false);
+        };
+        const onKey = (e) => { if (e.key === 'Escape') setNotifOpen(false); };
+        document.addEventListener('mousedown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [notifOpen]);
+
+    const openNotification = (n) => {
+        setNotifOpen(false);
+        router.post(route('notifications.read', n.id), {}, { preserveScroll: true });
+    };
+    const markAllRead = () => {
+        router.post(route('notifications.readAll'), {}, {
+            preserveScroll: true,
+            onSuccess: () => setNotifOpen(false),
+        });
+    };
     const [showTop, setShowTop] = useState(false);
     const [mini, setMini] = useState(false);
     const [holdFull, setHoldFull] = useState(false);
@@ -45,6 +97,11 @@ export default function AppLayout({ children }) {
         window.addEventListener('scroll', onScroll, { passive: true });
         return () => window.removeEventListener('scroll', onScroll);
     }, []);
+
+    // Navbar menyusut jadi mini → panel notifikasi ikut tertutup
+    // (jangkarnya berubah); titik merah di gelembung mini bisa
+    // membukanya lagi.
+    useEffect(() => { if (mini) setNotifOpen(false); }, [mini]);
 
     const expandFromMini = () => {
         downAccumRef.current = 0;
@@ -126,10 +183,10 @@ export default function AppLayout({ children }) {
                         <DarkModeToggle />
                         {auth.user ? (
                             <>
-                                <Link href={route('notifications.index')} className="relative rounded-full p-2 transition hover:text-primary" aria-label="Notifikasi">
+                                <button ref={bellRef} type="button" onClick={() => openNotifFrom(bellRef.current)} className="relative rounded-full p-2 transition hover:text-primary" aria-label="Notifikasi" aria-expanded={notifOpen}>
                                     <Bell size={20} />
-                                    {unreadNotifications > 0 && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1 text-[10px] font-bold text-white">{unreadNotifications}</span>}
-                                </Link>
+                                    {unreadNotifications > 0 && <span className="absolute right-0 top-0 rounded-full bg-primary px-1 text-[10px] font-bold text-white">{unreadNotifications}</span>}
+                                </button>
                                 <Link href={route('profile.edit')} className="shrink-0" aria-label="Profil saya">
                                     {auth.user.avatar ? <img src={auth.user.avatar.startsWith('http') ? auth.user.avatar : `/storage/${auth.user.avatar}`} alt={auth.user.name} className="h-9 w-9 rounded-full object-cover" /> : <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-extrabold uppercase text-white">{auth.user.name.charAt(0)}</span>}
                                 </Link>
@@ -165,7 +222,7 @@ export default function AppLayout({ children }) {
                     </nav>
                 )}
                 {mini && unreadNotifications > 0 && (
-                    <span className="absolute -top-1 right-4 h-3 w-3 rounded-full bg-primary ring-2 ring-white dark:ring-ink-bg" aria-hidden="true" />
+                    <button ref={dotRef} type="button" onClick={() => openNotifFrom(dotRef.current)} className="absolute -top-1 right-4 h-3 w-3 rounded-full bg-primary ring-2 ring-white transition hover:scale-125 dark:ring-ink-bg" aria-label="Ada notifikasi belum dibaca — buka panel notifikasi" />
                 )}
                 </div>
             </header>
@@ -202,6 +259,45 @@ export default function AppLayout({ children }) {
                 </div>
                 <div className="border-t border-white/10 py-4 text-center text-xs text-gray-500">Ruang Membaca - Perpustakaan Digital</div>
             </footer>
+
+            {notifOpen && auth.user && createPortal(
+                <div
+                    ref={notifPanelRef}
+                    className="fixed z-[100] w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-line bg-white text-black shadow-2xl dark:border-ink-border dark:bg-ink-surface dark:text-white"
+                    style={{ top: notifPos.top, right: notifPos.right }}
+                    role="dialog"
+                    aria-label="Panel notifikasi"
+                >
+                    <div className="flex items-center justify-between border-b border-line/70 px-4 py-3 dark:border-ink-border/70">
+                        <p className="font-extrabold">Notifikasi</p>
+                        {unreadNotifications > 0 && (
+                            <button type="button" onClick={markAllRead} className="flex items-center gap-1 text-xs font-semibold text-primary transition hover:underline">
+                                <CheckCheck size={14} /> Tandai semua dibaca
+                            </button>
+                        )}
+                    </div>
+                    <div className="max-h-[55vh] overflow-y-auto">
+                        {(recentNotifications || []).length === 0 ? (
+                            <p className="px-4 py-8 text-center text-sm text-muted dark:text-darkmuted">Tidak ada notifikasi.</p>
+                        ) : (
+                            (recentNotifications || []).map((n) => (
+                                <button key={n.id} type="button" onClick={() => openNotification(n)} className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-soft dark:hover:bg-white/5 ${n.read_at ? 'opacity-70' : ''}`}>
+                                    <Bell size={17} className="mt-0.5 shrink-0 text-primary" />
+                                    <span className="min-w-0">
+                                        <span className="block text-sm font-semibold leading-snug">{n.message}</span>
+                                        <span className="mt-0.5 block text-xs text-muted dark:text-darkmuted">{new Date(n.created_at).toLocaleString('id-ID')}</span>
+                                    </span>
+                                    {!n.read_at && <span className="ml-auto mt-1 shrink-0 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">Baru</span>}
+                                </button>
+                            ))
+                        )}
+                    </div>
+                    <Link href={route('notifications.index')} onClick={() => setNotifOpen(false)} className="block border-t border-line/70 px-4 py-3 text-center text-sm font-semibold text-primary transition hover:bg-soft dark:border-ink-border/70 dark:hover:bg-white/5">
+                        Lihat semua notifikasi
+                    </Link>
+                </div>,
+                document.body
+            )}
 
             {showTop && (
                 <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="fixed bottom-6 right-6 rounded-full bg-primary p-3 text-white shadow-lg transition hover:bg-primary-dark active:scale-90" aria-label="Kembali ke atas">

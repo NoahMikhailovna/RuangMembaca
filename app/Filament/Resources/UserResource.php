@@ -36,7 +36,7 @@ class UserResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')->searchable(), Tables\Columns\TextColumn::make('email')->searchable(), Tables\Columns\BadgeColumn::make('role'), Tables\Columns\IconColumn::make('is_active')->boolean(),
+                Tables\Columns\TextColumn::make('name')->searchable(), Tables\Columns\TextColumn::make('email')->searchable(), Tables\Columns\BadgeColumn::make('role'), Tables\Columns\IconColumn::make('is_author')->label('Penulis')->boolean(), Tables\Columns\IconColumn::make('is_active')->boolean(),
             ])
             ->filters([
                 //

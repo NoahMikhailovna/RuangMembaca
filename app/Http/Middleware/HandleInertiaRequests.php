@@ -36,6 +36,18 @@ class HandleInertiaRequests extends Middleware
             'unreadNotifications' => fn () => $request->user()
                 ? $request->user()->unreadNotifications()->count()
                 : 0,
+            // Daftar pendek untuk panel dropdown notifikasi di navbar
+            // (dulu lonceng hanya tautan; panelnya kini dirender lewat
+            // portal agar tidak terpotong kontainer navbar).
+            'recentNotifications' => fn () => $request->user()
+                ? $request->user()->notifications()->latest()->limit(8)->get()
+                    ->map(fn ($n) => [
+                        'id' => $n->id,
+                        'message' => $n->data['message'] ?? 'Notifikasi baru',
+                        'created_at' => $n->created_at?->toIso8601String(),
+                        'read_at' => $n->read_at?->toIso8601String(),
+                    ])->values()
+                : [],
         ];
     }
 }

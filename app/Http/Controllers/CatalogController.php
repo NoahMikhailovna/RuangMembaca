@@ -25,6 +25,11 @@ class CatalogController extends Controller
             $query->whereHas('categories', fn ($q) => $q->where('categories.slug', $category));
         }
 
+        $type = $request->string('type')->toString();
+        if (in_array($type, ['book', 'article', 'zine'], true)) {
+            $query->where('type', $type);
+        }
+
         match ($request->string('sort', 'latest')->toString()) {
             'popular' => $query->orderByDesc('reader_count'),
             'rating' => $query->orderByDesc('ratings_avg_score'),
@@ -34,7 +39,7 @@ class CatalogController extends Controller
         return Inertia::render('Catalog/Index', [
             'books' => $query->paginate(12)->withQueryString(),
             'categories' => Category::withCount(['books' => fn ($q) => $q->where('status', 'published')])->orderByDesc('books_count')->orderBy('name')->get(),
-            'filters' => $request->only(['search', 'category', 'sort']),
+            'filters' => $request->only(['search', 'category', 'sort', 'type']),
             'totalBooks' => Book::published()->count(),
         ]);
     }

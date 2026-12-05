@@ -28,8 +28,18 @@ class HomeController extends Controller
             })
             ->latest()->limit(8)->get();
 
+        // Seksi "Terbaru" di beranda dipisah per jenis konten: buku,
+        // artikel, dan zine masing-masing punya daftar sendiri (maks 4),
+        // supaya zine/artikel tidak bercampur di bawah judul "Buku".
+        $latestByType = fn (string $type) => Book::published()->with(['author', 'categories'])
+            ->withAvg('ratings', 'score')
+            ->where('type', $type)
+            ->latest()->limit(4)->get();
+
         return Inertia::render('Home', [
-            'latestBooks' => Book::published()->with(['author', 'categories'])->withAvg('ratings', 'score')->latest()->limit(8)->get(),
+            'latestBooks' => $latestByType('book'),
+            'latestArticles' => $latestByType('article'),
+            'latestZines' => $latestByType('zine'),
             'popularBooks' => Book::published()->with(['author', 'categories'])->withAvg('ratings', 'score')->orderByDesc('reader_count')->limit(8)->get(),
             'featuredBooks' => Book::published()->with(['author', 'categories'])->withAvg('ratings', 'score')->where('is_featured', true)->limit(4)->get(),
             'recommendations' => $recommendations,

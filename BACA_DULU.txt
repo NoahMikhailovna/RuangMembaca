@@ -1,33 +1,69 @@
-PATCH RUANG 3D — GERAKAN BERJALAN WASD
-======================================
-Pasang SETELAH patch RuangMembaca_Ruang3D_Koreksi_PATCH.
+PATCH PERBAIKAN RONDE 2 — RUANG 3D RUANG MEMBACA
+==================================================
 
-ISI PATCH
----------
-- resources/js/Pages/Museum/Index.jsx (satu-satunya file yang diubah)
+ISI: 1 file — resources/js/Pages/Museum/Index.jsx
+     (sudah berisi SEMUA patch sampai Perbaikan Ronde 1 + Ronde 2)
 
-CARA PASANG
------------
-1. Ekstrak ZIP ini, timpa file ke folder proyek (C:\xampp\htdocs\RuangMembaca).
-2. Jalankan: npm run build
-3. Restart: php artisan serve
-Tanpa migrate, tanpa install paket baru.
+SYARAT: Patch Perbaikan Ronde 1 SUDAH terpasang.
+TIDAK ada migration. TIDAK ada file backend yang berubah.
 
-CARA PAKAI
-----------
-- W / Panah Atas    : jalan maju (mengikuti arah pandang)
-- S / Panah Bawah   : mundur
-- A / Panah Kiri    : geser kiri
-- D / Panah Kanan   : geser kanan
-- Shift             : jalan lebih cepat
-- R / tombol "Posisi awal" : meluncur kembali ke titik awal ruangan
-- Seret mouse/jari  : tetap untuk melihat sekeliling, seperti sebelumnya.
-- Di HP ada joystick virtual di pojok kiri bawah untuk berjalan;
-  seretan di area lain tetap memutar pandangan.
+CARA PASANG:
+1. Ekstrak ZIP ini MENIMPA folder proyek di laptop
+   (C:\xampp\htdocs\RuangMembaca) — file Index.jsx tertimpa.
+2. Jalankan:  npm run build
+3. Restart:   php artisan serve   (Ctrl+C lalu jalankan lagi)
+4. Refresh browser (Ctrl+F5) dan masuk Ruang 3D.
 
-CATATAN
--------
-- Kamera tidak bisa menembus dinding, Rak Buku, Meja Penulis, dan Rak Saya.
-- Mengetik di kolom cari panel katalog / form panel penulis TIDAK akan
-  menggerakkan kamera (gerakan otomatis berhenti selama panel terbuka).
-- Keluar lewat pintu tetap beranimasi dari posisi kamu sedang berdiri.
+YANG DIPERBAIKI DI RONDE 2:
+1. PINTU — daun terbuka kini menempel RATA, lubang bersih:
+   - Pintu HALAMAN kini membuka PENUH 180° (dulu cuma ±112°,
+     daunnya menggantung diagonal di ambang = "sisa" itu). Daun
+     terlipat rata menempel dinding selatan di samping lubang.
+   - Pintu Ruang Artikel DIPERBAIKI engselnya: versi Ronde 1
+     engselnya salah sisi sehingga daun terbuka menancap tegak
+     lurus ke dalam ruangan. Sekarang dicerminkan dari pintu
+     Ruang Zine: terbuka rata menempel dinding selatan ruangan.
+   - Tooltip pintu tidak salah lagi: ada bidang pukul tak terlihat
+     menutup tiap lubang pintu (HALAMAN + 2 archway), jadi dari
+     luar gedung kursor di area pintu selalu membaca "Pintu ke
+     Halaman", bukan lagi "Rak Buku" di baliknya.
+2. JENDELA ASLI dua arah:
+   - Jendela barat aula: lukisan pemandangan palsu (matahari +
+     bukit) DIBUANG, diganti kaca transparan beneran — dari dalam
+     terlihat langit kubah, horizon & pepohonan luar yang asli,
+     ikut terang/gelap fase waktu.
+   - Dua jendela fasad selatan kini jendela SUNGGUHAN: dinding
+     selatan berlubang di posisi yang sama persis (di atas Meja
+     Penulis & Rak Saya), lengkap kusen luar-dalam, rangka ungkap,
+     kaca & palang silang. Dari dalam bisa melihat halaman lewat
+     jendela ini. Plakat MEJA PENULIS & RAK SAYA digeser naik ke
+     atas jendelanya (dulu persis menutupi posisi lubang).
+     Jendela BUKAN jalan: dinding tetap menahan pemain.
+3. "BUG IJO" hilang: pita atas pagar tanaman dulu lebih lebar
+   dari badannya dan menembus dinding selatan gedung — dari dalam
+   tampak sebagai strip hijau melayang di atas wainscot. Sekarang
+   pita atas sama lebar dengan badan pagar, dan pagar depan
+   digeser 6 cm menjauhi gedung: tidak ada lagi bagian pagar
+   yang melintasi bidang dinding.
+4. KURSI TIDAK TEMBUS lagi: 4 kursi Ruang Artikel kini punya
+   collider. Sekalian 4 tanaman hias (2 di aula, 1 di Ruang Zine,
+   1 di Ruang Artikel) yang sebelumnya juga bisa ditembus.
+   Collider lama & jalur pintu/archway tidak berubah.
+5. CINCIN HORIZON: pohon tidak lagi menembus bangunan. Pohon &
+   bangunan kini di dua cincin terpisah tegas (pohon r 28–34 m,
+   bangunan r 44–48 m) — terverifikasi hitungan: jarak bebas
+   minimum kanopi ke bangunan 5,28 m, tidak mungkin beririsan.
+   (Catatan: batas jalan pemain TIDAK berubah sama sekali —
+   tetap pagar halaman, sesuai konfirmasi: screenshot kemarin
+   diambil dari dalam halaman.)
+6. JARAK INTERAKSI MAKSIMUM 4 m untuk SEMUA objek hover/klik
+   (buku, panel, pintu, kucing, NPC, lukisan, gerbang, plakat):
+   dari jauh tidak ada tooltip & tidak bisa diklik — harus
+   didekati dulu, seperti jarak elus kucing (3,5 m). Pintu
+   otomatis & ambil bola basket tidak berubah.
+
+CATATAN UJI: patch ini lolos build produksi penuh di salinan uji
+Muse. Render 3D langsung tidak bisa dijalankan di mesin Muse
+(proteksi WebGL browser VM), jadi uji visual pertama tetap di
+laptop kamu — kabari kalau ada yang masih aneh, sertakan
+screenshot seperti biasa.

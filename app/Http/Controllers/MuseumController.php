@@ -70,6 +70,64 @@ class MuseumController extends Controller
             ->map($format)
             ->values();
 
+        // Ekspansi Ruang 3D: koleksi artikel & zine untuk dua ruangan
+        // baru (Ruang Artikel & Ruang Zine). Daftar lengkap yang ringan
+        // untuk panel di dalam 3D, plus subset pajangan untuk rak/papan
+        // di ruangan masing-masing.
+        $formatMeta = fn (Book $book) => [
+            ...$format($book),
+            'journal_name' => $book->journal_name,
+            'year' => $book->published_year,
+            'theme' => $book->categories->first()?->name,
+        ];
+
+        $articles = Book::published()->with(['author', 'categories'])
+            ->where('type', 'article')
+            ->orderBy('title')
+            ->get()
+            ->map($formatMeta)
+            ->values();
+
+        $zines = Book::published()->with(['author', 'categories'])
+            ->where('type', 'zine')
+            ->orderBy('title')
+            ->get()
+            ->map($formatMeta)
+            ->values();
+
+        // Pajangan Ruang Zine: 24 zine acak per kunjungan (pola sama
+        // dengan Rak Bergilir di aula — kunjungan berikut bisa beda).
+        $zineDisplay = Book::published()->with('author')
+            ->where('type', 'zine')
+            ->inRandomOrder()
+            ->limit(24)
+            ->get()
+            ->map($format)
+            ->values();
+
+        // Pajangan Ruang Artikel: campuran artikel terbaru (berdasarkan
+        // tahun terbit) dan acakan sisanya — 10 untuk papan pajang
+        // dinding + meja baca.
+        $articleDisplay = Book::published()->with('author')
+            ->where('type', 'article')
+            ->orderByDesc('published_year')
+            ->orderBy('title')
+            ->limit(5)
+            ->get();
+
+        if ($articleDisplay->count() < 10) {
+            $articleDisplay = $articleDisplay->concat(
+                Book::published()->with('author')
+                    ->where('type', 'article')
+                    ->whereNotIn('id', $articleDisplay->pluck('id'))
+                    ->inRandomOrder()
+                    ->limit(10 - $articleDisplay->count())
+                    ->get()
+            );
+        }
+
+        $articleDisplay = $articleDisplay->map($format)->values();
+
         $user = $request->user();
 
         // Panel Meja Penulis di dalam Ruang 3D: status penulis & pengajuan
@@ -134,6 +192,10 @@ class MuseumController extends Controller
             'totalBooks' => $allBooks->count(),
             'authorPanel' => $authorPanel,
             'myShelf' => $myShelf,
+            'articles' => $articles,
+            'zines' => $zines,
+            'zineDisplay' => $zineDisplay,
+            'articleDisplay' => $articleDisplay,
         ]);
     }
 

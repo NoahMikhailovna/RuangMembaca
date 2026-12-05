@@ -27,10 +27,20 @@ export default function Show({ book, userState, related, submitter, book_summary
                     </div>
                     <div>
                         <div className="flex flex-wrap gap-1">
+                            {book.type === 'article' && <span className="rounded-full bg-neutral-900 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">Artikel</span>}
+                            {book.type === 'zine' && <span className="rounded-full bg-amber-400 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-neutral-900">Zine</span>}
                             {(book.categories || []).map((c) => <span key={c.id} className="rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-white">{c.name}</span>)}
                         </div>
                         <h1 className="mt-3 text-3xl font-extrabold md:text-4xl">{book.title}</h1>
                         <p className="mt-1 text-lg text-muted dark:text-darkmuted">{submitter ? <Link href={route('author.profile', submitter.id)} className="font-semibold text-primary hover:underline">{book.author?.name}</Link> : book.author?.name} - {book.published_year} - {book.page_count} halaman</p>
+                        {book.type === 'article' && book.journal_name && (
+                            <p className="mt-1 text-sm text-muted dark:text-darkmuted">
+                                Jurnal: <span className="font-semibold">{book.journal_name}</span>
+                                {book.journal_volume && <> · Vol. {book.journal_volume}</>}
+                                {book.journal_issue && <> No. {book.journal_issue}</>}
+                                {book.published_year && <> ({book.published_year})</>}
+                            </p>
+                        )}
                         {submitter && <p className="mt-1 text-sm text-muted dark:text-darkmuted">Karya kiriman penulis Ruang Membaca - <Link href={route('author.profile', submitter.id)} className="font-semibold text-primary hover:underline">lihat profil penulis</Link></p>}
                         <div className="mt-3 flex items-center gap-4">
                             <StarRating book={book} value={userState?.myRating || 0} />
@@ -63,6 +73,18 @@ export default function Show({ book, userState, related, submitter, book_summary
                         )}
                     </div>
                 </div>
+
+                {(book.source_name || book.license) && (
+                    <section className="card mt-10 p-6">
+                        <h2 className="text-xl font-extrabold">Sumber &amp; Lisensi</h2>
+                        <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-muted dark:text-darkmuted">
+                            {book.source_name && (
+                                <p>Sumber: {book.source_url ? <a href={book.source_url} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">{book.source_name}</a> : book.source_name}</p>
+                            )}
+                            {book.license && <p className="whitespace-pre-line">Lisensi: {book.license}</p>}
+                        </div>
+                    </section>
+                )}
 
                 {book_summary && (
                     <section className="card mt-10 p-6">

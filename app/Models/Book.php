@@ -14,8 +14,10 @@ class Book extends Model
     use HasFactory;
 
     protected $fillable = [
-        'author_id', 'title', 'slug', 'synopsis', 'cover_path', 'pdf_path', 'isbn',
-        'publisher', 'published_year', 'page_count', 'language', 'view_count',
+        'author_id', 'type', 'title', 'slug', 'synopsis', 'cover_path', 'pdf_path', 'isbn',
+        'publisher', 'published_year', 'page_count', 'language', 'license', 'license_tier',
+        'source_name', 'source_url', 'journal_name', 'journal_volume', 'journal_issue',
+        'view_count',
         'reader_count', 'download_count', 'is_featured', 'status', 'submitted_by',
     ];
 
