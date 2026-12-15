@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationItem;
 use Filament\Pages;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -25,13 +26,19 @@ class AdminPanelProvider extends PanelProvider
         return $panel
             ->default()
             ->id('admin')
-            ->path('admin')
+            ->path('pintu-belakang-52xnezb')
             ->brandName('Ruang Membaca Admin')
             ->login()
             ->colors(['primary' => Color::hex('#DC2626')])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([Pages\Dashboard::class])
+            ->navigationItems([
+                NavigationItem::make('Kembali ke Web')
+                    ->icon('heroicon-o-globe-alt')
+                    ->url(fn (): string => route('home'))
+                    ->sort(-1),
+            ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
                 \App\Filament\Widgets\StatsOverviewWidget::class,

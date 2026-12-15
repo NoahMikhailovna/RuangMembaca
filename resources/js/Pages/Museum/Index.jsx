@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Bookmark as BookmarkIcon, CheckCircle2, Clock, DoorOpen, FolderOpen, Heart, History, Home, Layers, LibraryBig, LogIn, Maximize, Minimize, MousePointerClick, Newspaper, PenLine, RotateCcw, Search, Sparkles, Target, Upload, Volume2, VolumeX, X, XCircle } from 'lucide-react';
 import AppLayout from '../../Layouts/AppLayout';
 
@@ -33,28 +33,85 @@ function makeCanvas(w, h) {
     return [canvas, canvas.getContext('2d')];
 }
 
-/** Tekstur plakat label zona (papan gelap, teks putih + aksen merah). */
-function makePlaqueTexture(THREE, title, sub) {
-    const [canvas, ctx] = makeCanvas(512, 224);
-    ctx.fillStyle = '#171210';
-    ctx.fillRect(0, 0, 512, 224);
-    ctx.fillStyle = '#DC2626';
-    ctx.fillRect(0, 0, 512, 14);
-    ctx.fillRect(0, 210, 512, 14);
+/**
+ * Tekstur penanda zona gaya lettering kuningan: TANPA papan hitam —
+ * huruf serif timbul warna perunggu/kuningan + garis rambut & belah
+ * ketupat kecil, latar transparan menyatu dengan dinding. tone
+ * 'dark' = huruf perunggu gelap untuk dinding krem; 'light' = huruf
+ * kuningan terang untuk latar kayu gelap (meja resepsionis/gerbang).
+ */
+function makePlaqueTexture(THREE, title, sub, w = 2.6, h = 0.62, tone = 'dark') {
+    const W = 1024;
+    const H = Math.max(96, Math.round(1024 * h / w));
+    const [canvas, ctx] = makeCanvas(W, H);
+    ctx.clearRect(0, 0, W, H);
+    const main = tone === 'light' ? '#E7C98F' : '#5C3D16';
+    const subCol = tone === 'light' ? 'rgba(243,234,216,0.88)' : 'rgba(92,61,22,0.78)';
+    const rule = tone === 'light' ? 'rgba(231,201,143,0.75)' : 'rgba(140,100,45,0.65)';
+    const spaced = (text, ls) => String(text).split('').join('\u2009'.repeat(ls));
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 54px Inter, Arial, sans-serif';
-    const titleLines = wrapLines(ctx, title, 460, 2);
-    const startY = sub ? 92 : 128;
-    titleLines.forEach((l, i) => ctx.fillText(l, 256, startY + i * 58));
+    ctx.textBaseline = 'middle';
+    // Pusat VISUAL teks (batas tinta huruf pertama–terakhir) harus
+    // tepat di tengah bidang, bukan sekadar pusat advance-width:
+    // side-bearing huruf pertama/terakhir tidak simetris, sehingga
+    // fillText di W/2 membuat tinta bergeser dari pusat mesh
+    // (lettering archway terbaca tidak tengah & huruf terakhir
+    // mepet tiang sudut). Kompensasi memakai actualBoundingBox.
+    const inkCenterX = (text) => {
+        const m = ctx.measureText(text);
+        const l = m.actualBoundingBoxLeft;
+        const r = m.actualBoundingBoxRight;
+        if (typeof l !== 'number' || typeof r !== 'number') return W / 2;
+        return W / 2 + (l - r) / 2;
+    };
+    const inkWidth = (text) => {
+        const m = ctx.measureText(text);
+        const l = m.actualBoundingBoxLeft;
+        const r = m.actualBoundingBoxRight;
+        return (typeof l === 'number' && typeof r === 'number') ? l + r : m.width;
+    };
+    const titleText = spaced(title, 2);
+    let fs = Math.min(H * (sub ? 0.40 : 0.52), 150);
+    ctx.font = `700 ${fs}px Georgia, 'Times New Roman', serif`;
+    // Tinta judul dibatasi 78% lebar bidang: margin kiri-kanan
+    // nyata (>=11% tiap sisi) agar huruf ujung bebas dari tiang
+    // sudut/kusen di samping lettering.
+    while (inkWidth(titleText) > W * 0.78 && fs > 20) {
+        fs -= 4;
+        ctx.font = `700 ${fs}px Georgia, 'Times New Roman', serif`;
+    }
+    const titleY = sub ? H * 0.34 : H * 0.46;
+    const titleX = inkCenterX(titleText);
+    // Bayangan timbul sangat tipis agar huruf terbaca di plester.
+    ctx.fillStyle = tone === 'light' ? 'rgba(0,0,0,0.45)' : 'rgba(255,252,240,0.55)';
+    ctx.fillText(titleText, titleX, titleY + 2);
+    ctx.fillStyle = main;
+    ctx.fillText(titleText, titleX, titleY);
+    // Garis rambut + belah ketupat di bawah judul.
+    const ruleY = titleY + fs * 0.72;
+    const half = Math.min(W * 0.34, inkWidth(titleText) / 2 + 30);
+    ctx.strokeStyle = rule;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(W / 2 - half, ruleY); ctx.lineTo(W / 2 - 16, ruleY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(W / 2 + 16, ruleY); ctx.lineTo(W / 2 + half, ruleY); ctx.stroke();
+    ctx.save();
+    ctx.translate(W / 2, ruleY); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = main;
+    ctx.fillRect(-6, -6, 12, 12);
+    ctx.restore();
     if (sub) {
-        ctx.fillStyle = '#FCA5A5';
-        ctx.font = '500 30px Inter, Arial, sans-serif';
-        wrapLines(ctx, sub, 460, 1).forEach((l) => ctx.fillText(l, 256, 196));
+        let sfs = Math.min(H * 0.20, 52);
+        ctx.font = `italic 500 ${sfs}px Georgia, 'Times New Roman', serif`;
+        while (inkWidth(sub) > W * 0.84 && sfs > 16) {
+            sfs -= 3;
+            ctx.font = `italic 500 ${sfs}px Georgia, 'Times New Roman', serif`;
+        }
+        ctx.fillStyle = subCol;
+        ctx.fillText(sub, inkCenterX(sub), H * 0.80);
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = 8;
     return tex;
 }
 
@@ -127,6 +184,225 @@ function makeWoodTexture(THREE) {
     return tex;
 }
 
+
+/* ===== OVERHAUL: pabrik tekstur prosedural (canvas, tanpa aset eksternal) ===== */
+function seededRand(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
+}
+function canvasTex(THREE, canvas, rx = 1, ry = 1) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(rx, ry);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+}
+/** Plester krem hangat: speckle halus + sapuan vertikal sangat tipis. */
+function makePlasterTexture(THREE) {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const rnd = seededRand(41);
+    ctx.fillStyle = '#F3EAD8'; ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 9000; i++) {
+        const v = rnd();
+        ctx.fillStyle = v < 0.5 ? 'rgba(190,165,125,0.10)' : 'rgba(255,252,242,0.12)';
+        ctx.fillRect(rnd() * 512, rnd() * 512, 1.6, 1.6);
+    }
+    for (let i = 0; i < 26; i++) {
+        ctx.fillStyle = `rgba(205,180,140,${0.03 + rnd() * 0.04})`;
+        const x = rnd() * 512;
+        ctx.fillRect(x, 0, 6 + rnd() * 22, 512);
+    }
+    const g = ctx.createLinearGradient(0, 380, 0, 512);
+    g.addColorStop(0, 'rgba(160,125,85,0)');
+    g.addColorStop(1, 'rgba(160,125,85,0.10)');
+    ctx.fillStyle = g; ctx.fillRect(0, 380, 512, 132);
+    return canvasTex(THREE, canvas, 2, 1);
+}
+/** Serat kayu furnitur: garis serat bergelombang + mata kayu sesekali. */
+function makeWoodGrainTexture(THREE, base, dark, light, seed) {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const rnd = seededRand(seed);
+    ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 90; i++) {
+        const y = rnd() * 512;
+        ctx.strokeStyle = rnd() < 0.62 ? dark : light;
+        ctx.globalAlpha = 0.10 + rnd() * 0.22;
+        ctx.lineWidth = 0.8 + rnd() * 2.6;
+        ctx.beginPath(); ctx.moveTo(-10, y);
+        ctx.bezierCurveTo(140, y + (rnd() - 0.5) * 14, 360, y + (rnd() - 0.5) * 14, 522, y + (rnd() - 0.5) * 8);
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 4; i++) {
+        const kx = 60 + rnd() * 392, ky = 60 + rnd() * 392;
+        for (let r = 12; r > 2; r -= 3) {
+            ctx.strokeStyle = dark; ctx.globalAlpha = 0.16;
+            ctx.beginPath(); ctx.ellipse(kx, ky, r * 1.7, r, 0.2, 0, Math.PI * 2); ctx.stroke();
+        }
+    }
+    ctx.globalAlpha = 1;
+    return canvasTex(THREE, canvas, 1, 1);
+}
+/** Karpet bermotif: bidang + pita tepi + belah ketupat berulang. */
+function makeRugTexture(THREE, base, border, motif, seed) {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const rnd = seededRand(seed);
+    ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 14000; i++) {
+        ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.06)';
+        ctx.fillRect(rnd() * 512, rnd() * 512, 1.5, 1.5);
+    }
+    ctx.strokeStyle = border; ctx.lineWidth = 26; ctx.strokeRect(20, 20, 472, 472);
+    ctx.strokeStyle = motif; ctx.lineWidth = 4; ctx.strokeRect(46, 46, 420, 420);
+    ctx.fillStyle = motif;
+    for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
+        const cx = 96 + gx * 107, cy = 96 + gy * 107;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
+        ctx.globalAlpha = 0.5; ctx.fillRect(-17, -17, 34, 34);
+        ctx.globalAlpha = 0.85; ctx.fillRect(-7, -7, 14, 14);
+        ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    return canvasTex(THREE, canvas, 1, 1);
+}
+/** Karpet BUNDAR: medali + border melingkar mengikuti bentuk
+ * lingkaran (pola persegi lama terpotong garis lurus di tepi). */
+function makeRoundRugTexture(THREE, base, border, motif, seed) {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const rnd = seededRand(seed);
+    ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 14000; i++) {
+        ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.06)';
+        ctx.fillRect(rnd() * 512, rnd() * 512, 1.5, 1.5);
+    }
+    const ring = (r, color, lw) => {
+        ctx.strokeStyle = color; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.arc(256, 256, r, 0, Math.PI * 2); ctx.stroke();
+    };
+    ring(244, border, 22);
+    ring(224, motif, 4);
+    ring(196, border, 10);
+    ring(118, motif, 3);
+    ring(64, border, 8);
+    // Belah ketupat mengelilingi medali tengah.
+    ctx.fillStyle = motif;
+    for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const cx = 256 + Math.cos(a) * 157, cy = 256 + Math.sin(a) * 157;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + Math.PI / 4);
+        ctx.globalAlpha = 0.55; ctx.fillRect(-15, -15, 30, 30);
+        ctx.globalAlpha = 0.9; ctx.fillRect(-6, -6, 12, 12);
+        ctx.restore();
+    }
+    for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const cx = 256 + Math.cos(a) * 90, cy = 256 + Math.sin(a) * 90;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + Math.PI / 4);
+        ctx.globalAlpha = 0.6; ctx.fillRect(-10, -10, 20, 20);
+        ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.save(); ctx.translate(256, 256); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = motif; ctx.globalAlpha = 0.85;
+    ctx.fillRect(-26, -26, 52, 52);
+    ctx.globalAlpha = 1; ctx.fillStyle = base;
+    ctx.fillRect(-13, -13, 26, 26);
+    ctx.restore();
+    return canvasTex(THREE, canvas, 1, 1);
+}
+/** Plafon berkotak (coffer) lembut. */
+function makeCeilingTexture(THREE) {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#EFE6D2'; ctx.fillRect(0, 0, 512, 512);
+    const rnd = seededRand(7);
+    for (let i = 0; i < 5000; i++) {
+        ctx.fillStyle = rnd() < 0.5 ? 'rgba(190,165,125,0.08)' : 'rgba(255,252,242,0.10)';
+        ctx.fillRect(rnd() * 512, rnd() * 512, 1.6, 1.6);
+    }
+    ctx.strokeStyle = 'rgba(150,120,85,0.45)'; ctx.lineWidth = 7;
+    ctx.strokeRect(26, 26, 460, 460);
+    ctx.strokeStyle = 'rgba(150,120,85,0.28)'; ctx.lineWidth = 3;
+    ctx.strokeRect(52, 52, 408, 408);
+    return canvasTex(THREE, canvas, 4, 3);
+}
+/** Genteng sirap baris-baris untuk atap. */
+function makeRoofTexture(THREE) {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const rnd = seededRand(99);
+    ctx.fillStyle = '#6E3520'; ctx.fillRect(0, 0, 512, 512);
+    const shades = ['#7C3F24', '#743A20', '#84462A', '#6A3319'];
+    for (let row = 0; row < 8; row++) {
+        const y = row * 64;
+        for (let col = -1; col < 8; col++) {
+            const x = col * 72 + (row % 2 ? 36 : 0);
+            ctx.fillStyle = shades[Math.floor(rnd() * shades.length)];
+            ctx.fillRect(x + 2, y + 2, 68, 60);
+            ctx.fillStyle = 'rgba(255,215,170,0.10)';
+            ctx.fillRect(x + 2, y + 2, 68, 7);
+        }
+        ctx.fillStyle = 'rgba(30,12,5,0.55)';
+        ctx.fillRect(0, y + 58, 512, 6);
+    }
+    return canvasTex(THREE, canvas, 3, 2);
+}
+/** Daun pagar tanaman: ribuan bintik daun dua hijau. */
+function makeHedgeTexture(THREE) {
+    const [canvas, ctx] = makeCanvas(384, 256);
+    const rnd = seededRand(1234);
+    ctx.fillStyle = '#33582B'; ctx.fillRect(0, 0, 384, 256);
+    const greens = ['#3E6B34', '#4C7D40', '#2C4F26', '#5C8F4C', '#6FA35A'];
+    for (let i = 0; i < 5200; i++) {
+        ctx.fillStyle = greens[Math.floor(rnd() * greens.length)];
+        ctx.globalAlpha = 0.5 + rnd() * 0.5;
+        ctx.beginPath();
+        ctx.ellipse(rnd() * 384, rnd() * 256, 2 + rnd() * 4.5, 1.4 + rnd() * 3, rnd() * 3, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    return canvasTex(THREE, canvas, 6, 1);
+}
+/** Lempeng batu jalan setapak / fondasi. */
+function makeStoneTexture(THREE) {
+    const [canvas, ctx] = makeCanvas(512, 512);
+    const rnd = seededRand(555);
+    ctx.fillStyle = '#8F7F63'; ctx.fillRect(0, 0, 512, 512);
+    const shades = ['#B7A582', '#AB9976', '#C0AE8B', '#A08C6A'];
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
+        const x = col * 171 + (row % 2 ? -60 : 0), y = row * 128;
+        ctx.fillStyle = shades[Math.floor(rnd() * shades.length)];
+        ctx.beginPath();
+        ctx.roundRect(x + 7, y + 7, 157, 114, 16);
+        ctx.fill();
+        for (let i = 0; i < 260; i++) {
+            ctx.fillStyle = rnd() < 0.5 ? 'rgba(90,75,55,0.18)' : 'rgba(255,248,230,0.14)';
+            ctx.fillRect(x + 12 + rnd() * 147, y + 12 + rnd() * 104, 2, 2);
+        }
+    }
+    return canvasTex(THREE, canvas, 1, 6);
+}
+/** Lingkungan refleksi prosedural (equirect): langit hangat, tanah cokelat. */
+function makeEnvTexture(THREE) {
+    const [canvas, ctx] = makeCanvas(512, 256);
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#BFD9EE');
+    g.addColorStop(0.42, '#F6E3C2');
+    g.addColorStop(0.55, '#E8C9A0');
+    g.addColorStop(0.72, '#8A6A4C');
+    g.addColorStop(1, '#4A3423');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256);
+    const sun = ctx.createRadialGradient(360, 84, 4, 360, 84, 90);
+    sun.addColorStop(0, 'rgba(255,244,205,1)');
+    sun.addColorStop(0.25, 'rgba(255,220,160,0.55)');
+    sun.addColorStop(1, 'rgba(255,220,160,0)');
+    ctx.fillStyle = sun; ctx.fillRect(250, 0, 220, 190);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
 /** Tekstur punggung buku: warna dasar + judul vertikal + pita merah brand. */
 function makeSpineTexture(THREE, title, colorCss) {
     const [canvas, ctx] = makeCanvas(128, 512);
@@ -173,21 +449,132 @@ function webglAvailable() {
  * Mengembalikan fungsi cleanup. hooks: { onHover(label|null), onReady() }.
  */
 function buildRoom(THREE, container, data, hooks) {
-    const { shelfBooks, zineDisplay = [], articleDisplay = [], urls, debug = {} } = data;
+    const { urls, debug = {} } = data;
+    // Pajangan tiap ruangan HANYA jenisnya sendiri: Rak Buku khusus
+    // buku, rak miring Ruang Zine khusus zine, pajangan Ruang
+    // Artikel khusus artikel (termasuk item face-out & yang bisa
+    // diklik). Controller sudah menyaring di query; saringan di
+    // sini pengaman agar prop campuran dari sumber mana pun tidak
+    // pernah memajang artikel/zine di Rak Buku lagi. Stok kurang
+    // dari jumlah pajangan = tampil sebanyak yang ada, tidak
+    // diisi dari jenis lain.
+    const shelfBooks = (data.shelfBooks || []).filter((b) => !b.type || b.type === 'book');
+    const zineDisplay = (data.zineDisplay || []).filter((b) => b.type === 'zine');
+    const articleDisplay = (data.articleDisplay || []).filter((b) => b.type === 'article');
     let disposed = false;
     const disposables = [];
     const track = (obj) => { disposables.push(obj); return obj; };
 
+    // ===== OVERHAUL: kualitas adaptif (rendah/sedang/tinggi) =====
+    // ?grafis=rendah|sedang|tinggi mengunci tingkat; tanpa parameter
+    // = otomatis: mulai dari kemampuan perangkat, lalu sampel FPS
+    // menaikkan/menurunkan tingkat. Rendah: tanpa bayangan & post.
+    // Sedang: bayangan 1024 + vignette. Tinggi: bayangan 2048 +
+    // vignette/grain + DPR penuh. Anggaran: draw call < 300,
+    // segitiga < 400 ribu (diukur dari scene graph, lihat getState).
+    const grafisReq = String(debug.grafis || 'auto').toLowerCase();
+    const coarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    let quality = ['rendah', 'sedang', 'tinggi'].includes(grafisReq)
+        ? grafisReq
+        : (coarsePointer ? 'sedang' : 'tinggi');
+    const qualityAuto = !['rendah', 'sedang', 'tinggi'].includes(grafisReq);
+    const QUALITY = {
+        rendah: { dpr: 1, shadow: 0, post: false, dust: false, pagePx: 700 },
+        sedang: { dpr: 1.3, shadow: 1024, post: true, dust: true, pagePx: 1000 },
+        tinggi: { dpr: 1.75, shadow: 2048, post: true, dust: true, pagePx: 1400 },
+    };
+
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[quality].dpr));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = QUALITY[quality].shadow > 0;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1a120b);
+    // Refleksi lingkungan prosedural: logam/kaca/kulit buku mendapat
+    // pantulan hangat tanpa HDRI eksternal.
+    scene.environment = track(makeEnvTexture(THREE));
+    if ('environmentIntensity' in scene) scene.environmentIntensity = 0.38;
+
+    // Post-processing murah satu pass: vignette + grade hangat +
+    // grain sangat halus. Render ke target HDR lalu ACES+sRGB di
+    // shader (tone mapping renderer hanya jalan ke canvas).
+    const postRT = new THREE.WebGLRenderTarget(2, 2, {
+        type: THREE.HalfFloatType,
+        samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+    });
+    disposables.push(postRT);
+    const postScene = new THREE.Scene();
+    const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const postFxMat = new THREE.ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        uniforms: {
+            tDiffuse: { value: postRT.texture },
+            uTime: { value: 0 },
+            uExposure: { value: 1.12 },
+            uGrain: { value: 0.028 },
+        },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: [
+            'varying vec2 vUv;',
+            'uniform sampler2D tDiffuse;',
+            'uniform float uTime; uniform float uExposure; uniform float uGrain;',
+            'vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }',
+            'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }',
+            'void main(){',
+            '  vec3 c = texture2D(tDiffuse, vUv).rgb;',
+            '  c = aces(c * uExposure);',
+            '  float lum = dot(c, vec3(0.2126,0.7152,0.0722));',
+            '  c = mix(vec3(lum), c, 1.07);',
+            '  c *= vec3(1.03, 1.0, 0.96);',
+            '  float d = distance(vUv, vec2(0.5, 0.46));',
+            '  c *= 1.0 - 0.34 * smoothstep(0.42, 0.92, d);',
+            '  c += (hash(vUv * vec2(1920.0,1080.0) + fract(uTime)*7.0) - 0.5) * uGrain;',
+            '  c = pow(max(c, 0.0), vec3(0.4545));',
+            '  gl_FragColor = vec4(c, 1.0);',
+            '}',
+        ].join('\n'),
+    });
+    disposables.push(postFxMat);
+    const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postFxMat);
+    postQuad.frustumCulled = false;
+    postScene.add(postQuad);
+    let dustPoints = null;
+    let shaftGroup = null;
+    const applyQuality = (q) => {
+        quality = q;
+        const cfg = QUALITY[q];
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.dpr));
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        const wantShadow = cfg.shadow > 0;
+        if (renderer.shadowMap.enabled !== wantShadow) {
+            renderer.shadowMap.enabled = wantShadow;
+            scene.traverse((o) => {
+                if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; });
+            });
+        }
+        if (sunRef.light) {
+            sunRef.light.castShadow = wantShadow;
+            if (wantShadow && sunRef.light.shadow.mapSize.x !== cfg.shadow) {
+                sunRef.light.shadow.mapSize.set(cfg.shadow, cfg.shadow);
+                if (sunRef.light.shadow.map) { sunRef.light.shadow.map.dispose(); sunRef.light.shadow.map = null; }
+            }
+        }
+        if (spotRef.light) spotRef.light.castShadow = wantShadow;
+        if (dustPoints) dustPoints.visible = cfg.dust;
+        if (shaftGroup) shaftGroup.visible = cfg.post;
+        postFxMat.uniforms.uGrain.value = q === 'tinggi' ? 0.028 : 0.012;
+        onResizeRef.fn();
+    };
+    const sunRef = { light: null };
+    const spotRef = { light: null };
+    const onResizeRef = { fn: () => {} };
 
     const camera = new THREE.PerspectiveCamera(68, container.clientWidth / container.clientHeight, 0.1, 100);
     // Titik mulai kini di HALAMAN (jalan setapak, menghadap gedung,
@@ -198,17 +585,53 @@ function buildRoom(THREE, container, data, hooks) {
     scene.add(hemi);
     const amb = new THREE.AmbientLight(0xffffff, 0.25);
     scene.add(amb);
+    // Matahari kini membuang bayangan lembut: atap & furnitur
+    // menaungi interior (siang = interior hangat berlampu, halaman
+    // terang), pohon/pagar/ring memberi kedalaman di halaman.
     const sun = new THREE.DirectionalLight(0xffe8c4, 1.6);
-    sun.position.set(4, 6, 3);
+    sun.position.set(14, 18, 16);
+    sun.target.position.set(0, 0, 6);
     scene.add(sun);
+    scene.add(sun.target);
+    sun.castShadow = QUALITY[quality].shadow > 0;
+    sun.shadow.mapSize.set(QUALITY[quality].shadow || 1024, QUALITY[quality].shadow || 1024);
+    sun.shadow.camera.left = -20;
+    sun.shadow.camera.right = 20;
+    sun.shadow.camera.top = 20;
+    sun.shadow.camera.bottom = -20;
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 60;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
+    sunRef.light = sun;
+    // Spot hangat dari lampu gantung tengah aula: kolam cahaya +
+    // bayangan furnitur/pustakawan/kucing di lantai aula.
+    const aulaSpot = new THREE.SpotLight(0xffd9a0, 26, 13, 1.08, 0.65, 1.6);
+    aulaSpot.position.set(0, 3.55, 0.4);
+    aulaSpot.target.position.set(0, 0, 0.4);
+    scene.add(aulaSpot);
+    scene.add(aulaSpot.target);
+    aulaSpot.castShadow = QUALITY[quality].shadow > 0;
+    aulaSpot.shadow.mapSize.set(1024, 1024);
+    aulaSpot.shadow.bias = -0.0003;
+    aulaSpot.shadow.normalBias = 0.02;
+    spotRef.light = aulaSpot;
 
     const std = (opts) => track(new THREE.MeshStandardMaterial(opts));
     // Registri lampu ruangan untuk sistem waktu nyata: intensitas
     // tiap lampu diskalakan dari nilai dasarnya mengikuti fase hari.
     const lampLights = [];
-    const wood = std({ color: 0x6b4226, roughness: 0.85 });
-    const woodDark = std({ color: 0x4a2c17, roughness: 0.9 });
+    lampLights.push({ light: aulaSpot, base: 26 });
+    // Kayu furnitur berurat (tekstur prosedural + bump halus).
+    const woodTex = track(makeWoodGrainTexture(THREE, '#7A4E2A', '#4A2C17', '#A17147', 17));
+    const woodDarkTex = track(makeWoodGrainTexture(THREE, '#4E3018', '#2E1A0C', '#6B4226', 23));
+    const wood = std({ map: woodTex, bumpMap: woodTex, bumpScale: 0.6, roughness: 0.72 });
+    const woodDark = std({ map: woodDarkTex, bumpMap: woodDarkTex, bumpScale: 0.6, roughness: 0.78 });
     const pagesMat = std({ color: 0xf1e6ce, roughness: 1 });
+    const brassMat = std({ color: 0xc9a24b, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.25 });
+    const fabricRedMat = std({ color: 0x7f1d2d, roughness: 1 });
+    const fabricTealMat = std({ color: 0x115e59, roughness: 1 });
+    const fabricNavyMat = std({ color: 0x1e3a5f, roughness: 1 });
 
     const interactives = [];
     const markInteractive = (mesh, label, url, noZoom = false) => {
@@ -253,40 +676,69 @@ function buildRoom(THREE, container, data, hooks) {
         });
     };
 
+    // Material warna punggung bersama (cache): badan buku statis
+    // sekadarnya digabung per warna pada finalizeStaticMerge —
+    // buku multi-material lama berharga 6 draw call per buku.
+    const spineMats = new Map();
+    const spineMat = (css) => {
+        if (!spineMats.has(css)) spineMats.set(css, std({ color: new THREE.Color(css), roughness: 0.82 }));
+        return spineMats.get(css);
+    };
+    // Buku muka sampul: badan kotak (sampul belakang + punggung +
+    // tepi halaman atas) + bidang sampul depan asli yang interaktif.
+    // Klik membuka BUKU 3D yang bisa dibaca (bukan navigasi keluar).
     const makeBook = (book, index, w = 0.52, h = 0.78, t = 0.09) => {
         const spineCss = SPINE_COLORS[index % SPINE_COLORS.length];
-        const spine = std({ color: new THREE.Color(spineCss), roughness: 0.85 });
-        const coverMat = std({ roughness: 0.55 });
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(track(new THREE.BoxGeometry(w, h, t)), spineMat(spineCss));
+        g.add(body);
+        const pageTop = new THREE.Mesh(track(new THREE.BoxGeometry(w * 0.94, 0.018, t * 0.82)), pagesMat);
+        pageTop.position.y = h / 2 - 0.004;
+        g.add(pageTop);
+        const coverMat = std({ roughness: 0.5, envMapIntensity: 0.5 });
         coverMat.map = track(makeFallbackCoverTexture(THREE, book, spineCss));
         loadCover(book.cover_url, (tex) => { coverMat.map = tex; coverMat.needsUpdate = true; });
-        const geo = track(new THREE.BoxGeometry(w, h, t));
-        const mesh = new THREE.Mesh(geo, [spine, spine, pagesMat, spine, coverMat, spine]);
-        markInteractive(mesh, book.title, urls.book(book.slug));
-        return mesh;
+        const cover = new THREE.Mesh(track(new THREE.PlaneGeometry(w * 0.985, h * 0.985)), coverMat);
+        cover.position.z = t / 2 + 0.002;
+        g.add(cover);
+        markInteractive(cover, book.title, urls.book(book.slug));
+        cover.userData.book = book;
+        cover.userData.bookRoot = g;
+        return g;
     };
 
     const makeSpineBook = (book, index, h, t) => {
         const spineCss = SPINE_COLORS[index % SPINE_COLORS.length];
-        const side = std({ color: new THREE.Color(spineCss), roughness: 0.9 });
-        const front = std({ roughness: 0.8 });
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(track(new THREE.BoxGeometry(t, h, 0.19)), spineMat(spineCss));
+        g.add(body);
+        const pageTop = new THREE.Mesh(track(new THREE.BoxGeometry(t * 0.85, 0.016, 0.17)), pagesMat);
+        pageTop.position.y = h / 2 - 0.003;
+        g.add(pageTop);
+        const front = std({ roughness: 0.78 });
         front.map = track(makeSpineTexture(THREE, book.title, spineCss));
-        const geo = track(new THREE.BoxGeometry(t, h, 0.19));
-        const mesh = new THREE.Mesh(geo, [side, side, pagesMat, side, front, side]);
-        markInteractive(mesh, book.title, urls.book(book.slug));
-        return mesh;
+        const spinePlane = new THREE.Mesh(track(new THREE.PlaneGeometry(t * 0.94, h * 0.97)), front);
+        spinePlane.position.z = 0.096;
+        g.add(spinePlane);
+        markInteractive(spinePlane, book.title, urls.book(book.slug));
+        spinePlane.userData.book = book;
+        spinePlane.userData.bookRoot = g;
+        return g;
     };
 
     const makeGenericBook = (index, w, h, t) => {
-        const spine = std({ color: new THREE.Color(SPINE_COLORS[(index * 3 + 1) % SPINE_COLORS.length]), roughness: 0.9 });
         const geo = track(new THREE.BoxGeometry(w, h, t));
-        return new THREE.Mesh(geo, [spine, spine, pagesMat, spine, spine, spine]);
+        return new THREE.Mesh(geo, spineMat(SPINE_COLORS[(index * 3 + 1) % SPINE_COLORS.length]));
     };
 
-    const makePlaque = (title, sub, w, h, label, url) => {
-        const mat = std({ roughness: 0.7 });
-        mat.map = track(makePlaqueTexture(THREE, title, sub));
+    // Lettering zona TIDAK PERNAH interaktif (permintaan user):
+    // keterangan tulisan hanya penanda visual — hover/klik hanya
+    // pada objeknya sendiri (rak, pintu, meja, gerbang).
+    const makePlaque = (title, sub, w, h, label, url, tone = 'dark') => {
+        const mat = std({ roughness: 0.55, transparent: true, alphaTest: 0.02, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+        mat.map = track(makePlaqueTexture(THREE, title, sub, w, h, tone));
         const mesh = new THREE.Mesh(track(new THREE.PlaneGeometry(w, h)), mat);
-        if (url) markInteractive(mesh, label || title, url);
+        mesh.raycast = () => {}; // tidak pernah kena pick/hover/klik
         return mesh;
     };
 
@@ -300,18 +752,19 @@ function buildRoom(THREE, container, data, hooks) {
         return m;
     };
 
-    const floorMat = std({ roughness: 1 });
-    floorMat.map = track(makeWoodTexture(THREE));
+    const floorTex = track(makeWoodTexture(THREE));
+    const floorMat = std({ map: floorTex, bumpMap: floorTex, bumpScale: 0.35, roughness: 0.62, envMapIntensity: 0.35 });
     const floor = new THREE.Mesh(track(new THREE.PlaneGeometry(13, 10)), floorMat);
     floor.rotation.x = -Math.PI / 2;
     room.add(floor);
-    const rug = new THREE.Mesh(track(new THREE.CircleGeometry(2.3, 40)), std({ color: 0x991b1b, roughness: 1 }));
+    const rugMat = std({ roughness: 1 });
+    rugMat.map = track(makeRoundRugTexture(THREE, '#7F1D2D', '#3F0D16', '#E7C98F', 77));
+    const rug = new THREE.Mesh(track(new THREE.CircleGeometry(2.35, 44)), rugMat);
     rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.012, 0.4);
     room.add(rug);
-    const rugInner = new THREE.Mesh(track(new THREE.CircleGeometry(1.45, 40)), std({ color: 0xf3ead9, roughness: 1 }));
-    rugInner.rotation.x = -Math.PI / 2; rugInner.position.set(0, 0.02, 0.4);
-    room.add(rugInner);
-    const ceiling = new THREE.Mesh(track(new THREE.PlaneGeometry(13, 10)), std({ color: 0xefe7d7, roughness: 1 }));
+    const ceilingTex = track(makeCeilingTexture(THREE));
+    const ceilingMat = std({ map: ceilingTex, bumpMap: ceilingTex, bumpScale: 0.25, roughness: 1 });
+    const ceiling = new THREE.Mesh(track(new THREE.PlaneGeometry(13, 10)), ceilingMat);
     ceiling.rotation.x = Math.PI / 2; ceiling.position.y = 4.4;
     room.add(ceiling);
     // Balok plafon DIPENDEKKAN (13 -> 12.9): versi lama ujung balok
@@ -324,7 +777,8 @@ function buildRoom(THREE, container, data, hooks) {
 
     // Dinding dua sisi: dinding barat & timur kini berbagi dengan
     // ruangan baru di baliknya, jadi harus terlihat dari dua arah.
-    const wallMat = std({ color: 0xf5eddd, roughness: 1, side: THREE.DoubleSide });
+    const plasterTex = track(makePlasterTexture(THREE));
+    const wallMat = std({ map: plasterTex, bumpMap: plasterTex, bumpScale: 0.22, roughness: 0.96, side: THREE.DoubleSide });
     const mkWall = (w, x, y, z, rotY) => {
         const m = new THREE.Mesh(track(new THREE.PlaneGeometry(w, 4.4)), wallMat);
         m.position.set(x, y, z); m.rotation.y = rotY;
@@ -387,7 +841,7 @@ function buildRoom(THREE, container, data, hooks) {
     addBox(1.34, 0.12, 0.18, woodDark, 0, 2.33, 5.0);
     // Ambang pintu di lantai.
     addBox(1.3, 0.035, 0.36, woodDark, 0, 0.018, 4.95);
-    const trimMat = std({ color: 0xdc2626, roughness: 0.6 });
+    const trimMat = std({ color: 0x991b1b, roughness: 0.55 });
     addBox(13, 0.16, 0.05, trimMat, 0, 0.08, -4.97);
     addBox(5.83, 0.16, 0.05, trimMat, -3.585, 0.08, 4.97);
     addBox(5.83, 0.16, 0.05, trimMat, 3.585, 0.08, 4.97);
@@ -405,6 +859,26 @@ function buildRoom(THREE, container, data, hooks) {
     addBox(5.83, 0.07, 0.06, woodDark, 3.585, 1.13, 4.96);
     addBox(0.06, 0.07, 8.65, woodDark, -6.46, 1.13, 0.675);
     addBox(0.06, 0.07, 8.75, woodDark, 6.46, 1.13, -0.625);
+
+    // OVERHAUL detail arsitektur aula: lis mahkota (crown molding)
+    // dua lapis di sambungan dinding-plafon, tiang panel wainscot
+    // berirama, dan bingkai panel molding di dinding timur (tetap
+    // bersih dari pajangan sesuai keputusan user — murni arsitektur).
+    // Semua kotak statis sematerial: digabung finalizeStaticMerge.
+    addBox(12.96, 0.14, 0.09, woodDark, 0, 4.3, -4.94);
+    addBox(12.96, 0.07, 0.13, wood, 0, 4.2, -4.92);
+    addBox(4.2, 0.14, 0.09, woodDark, 0, 4.3, 4.94);
+    addBox(1.78, 0.14, 0.09, woodDark, -5.59, 4.3, 4.94);
+    addBox(1.78, 0.14, 0.09, woodDark, 5.59, 4.3, 4.94);
+    addBox(0.09, 0.14, 9.96, woodDark, -6.44, 4.3, 0);
+    addBox(0.09, 0.14, 9.96, woodDark, 6.44, 4.3, 0);
+    for (let x = -5.85; x <= 5.86; x += 1.3) {
+        addBox(0.09, 0.94, 0.055, woodDark, x, 0.59, -4.945);
+        if (Math.abs(x) > 1.1) addBox(0.09, 0.94, 0.055, woodDark, x, 0.59, 4.945);
+    }
+    // Bingkai panel molding dinding timur DIHAPUS atas permintaan
+    // user (terbaca seperti bingkai gambar kosong) — dinding timur
+    // kembali bersih: plester + wainscot saja.
 
     // ---------- Jendela ASLI tembus pandang (dinding barat) ----------
     // Panel lukisan pemandangan palsu (matahari + bukit di canvas)
@@ -443,15 +917,22 @@ function buildRoom(THREE, container, data, hooks) {
     pendantLight.position.set(0, 3.35, 0.4);
     scene.add(pendantLight);
     lampLights.push({ light: pendantLight, base: 16 });
-    const shadeMat = std({ color: 0x991b1b, roughness: 0.5, metalness: 0.25, side: THREE.DoubleSide });
+    const shadeMat = std({ color: 0x7f1d2d, roughness: 0.38, metalness: 0.35, envMapIntensity: 0.9, side: THREE.DoubleSide });
     const bulbMat = std({ color: 0xfff2cf, emissive: 0xffca7a, emissiveIntensity: 2.2, roughness: 0.4 });
     [-2.2, 0, 2.2].forEach((x) => {
-        const cord = new THREE.Mesh(track(new THREE.CylinderGeometry(0.016, 0.016, 0.72, 8)), woodDark);
+        const cord = new THREE.Mesh(track(new THREE.CylinderGeometry(0.016, 0.016, 0.72, 8)), brassMat);
         cord.position.set(x, 4.04, 0.4);
         room.add(cord);
-        const shade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.09, 0.3, 0.3, 20, 1, true)), shadeMat);
+        const canopy = new THREE.Mesh(track(new THREE.CylinderGeometry(0.045, 0.085, 0.09, 14)), brassMat);
+        canopy.position.set(x, 4.36, 0.4);
+        room.add(canopy);
+        const shade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.09, 0.3, 0.3, 22, 1, true)), shadeMat);
         shade.position.set(x, 3.6, 0.4);
         room.add(shade);
+        const rimRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.3, 0.012, 8, 28)), brassMat);
+        rimRing.rotation.x = Math.PI / 2;
+        rimRing.position.set(x, 3.45, 0.4);
+        room.add(rimRing);
         const bulb = new THREE.Mesh(track(new THREE.SphereGeometry(0.075, 14, 12)), bulbMat);
         bulb.position.set(x, 3.48, 0.4);
         room.add(bulb);
@@ -510,9 +991,13 @@ function buildRoom(THREE, container, data, hooks) {
         track(tex);
         const front = std({ roughness: 0.9 });
         front.map = tex;
-        const side = std({ color: 0x3a2415, roughness: 1 });
-        const mesh = new THREE.Mesh(track(new THREE.BoxGeometry(w, 0.8, 0.18)), [side, side, pagesMat, side, front, side]);
-        return mesh;
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(track(new THREE.BoxGeometry(w, 0.8, 0.18)), spineMat('#3A2415'));
+        g.add(body);
+        const face = new THREE.Mesh(track(new THREE.PlaneGeometry(w * 0.995, 0.795)), front);
+        face.position.z = 0.092;
+        g.add(face);
+        return g;
     };
     rowBase.forEach((baseY, r) => {
         const face = shelfBooks[r * 8];
@@ -556,11 +1041,14 @@ function buildRoom(THREE, container, data, hooks) {
         });
         addBox(0.05, 0.3, 0.2, woodDark, x + 0.04, baseY + 0.035 + 0.15, 0.02, shelf);
     });
+    // Cornice + plinth + pembagi vertikal rak: proporsi furnitur
+    // klasik, bukan kotak polos. Statis sematerial -> tergabung.
+    addBox(SW + 0.22, 0.14, SD + 0.14, woodDark, 0, SH + 0.05, 0, shelf);
+    addBox(SW + 0.1, 0.07, SD + 0.07, wood, 0, SH - 0.03, 0, shelf);
+    addBox(SW + 0.16, 0.16, SD + 0.1, woodDark, 0, 0.05, 0, shelf);
     const shelfPlaque = makePlaque('RAK BUKU', 'Ketuk untuk memilih buku', 3.4, 0.62);
     shelfPlaque.position.set(0, 3.78, -4.72);
     room.add(shelfPlaque);
-    markInteractive(shelfPlaque, 'Rak Buku — pilih buku', null);
-    shelfPlaque.userData.action = 'catalog';
 
     // ---------- Dinding timur aula: SENGAJA DIBIARKAN BERSIH ----------
     // "Dinding Pilihan" (bingkai buku unggulan + plakatnya) DIHAPUS
@@ -574,7 +1062,7 @@ function buildRoom(THREE, container, data, hooks) {
     // Dua lukisan domain publik berbingkai emas di dinding barat
     // (sisi utara dinding barat). Klik lukisan membuka
     // panel keterangannya di dalam ruangan (hooks.onOpenPainting).
-    const goldMat = std({ color: 0xa9832f, roughness: 0.45, metalness: 0.55 });
+    const goldMat = std({ color: 0xc9a24b, roughness: 0.34, metalness: 0.85, envMapIntensity: 1.25 });
     const makePaintingLabelTexture = (title, artist) => {
         const [canvas, ctx] = makeCanvas(512, 144);
         ctx.fillStyle = '#241A12';
@@ -603,11 +1091,9 @@ function buildRoom(THREE, container, data, hooks) {
         const art = new THREE.Mesh(track(new THREE.PlaneGeometry(w, h)), artMat);
         art.position.z = 0.045;
         g.add(art);
-        [frame, art].forEach((m) => {
-            markInteractive(m, `${title} — ${artist}`, null);
-            m.userData.action = 'painting';
-            m.userData.paintingId = id;
-        });
+        markInteractive(art, `${title} — ${artist}`, null);
+        art.userData.action = 'painting';
+        art.userData.paintingId = id;
         const labelMat = std({ roughness: 0.8 });
         labelMat.map = track(makePaintingLabelTexture(title, artist));
         const label = new THREE.Mesh(track(new THREE.PlaneGeometry(Math.min(w, 1.15), 0.32)), labelMat);
@@ -618,15 +1104,13 @@ function buildRoom(THREE, container, data, hooks) {
     addPainting({ id: 'mona', title: 'Mona Lisa', artist: 'Leonardo da Vinci', img: '/images/paintings/mona-lisa.jpg', w: 0.86, h: 1.28, z: -2.85 });
 
     // ---------- Meja Penulis (dinding selatan, barat) ----------
-    const authorPlaque = makePlaque('MEJA PENULIS', 'Jadi penulis & terbitkan karyamu', 2.6, 0.95);
+    const authorPlaque = makePlaque('MEJA PENULIS', 'Jadi penulis & terbitkan karyamu', 2.4, 0.52);
     // Plakat DINAIKKAN ke atas jendela selatan baru (y 2.55 → 3.82):
     // posisi lamanya persis menutupi lubang jendela asli di x -3.4.
     // Tetap di dinding & sumbu x yang sama, melabeli mejanya di bawah.
-    authorPlaque.position.set(-3.4, 3.82, 4.96);
+    authorPlaque.position.set(-3.4, 4.06, 4.96);
     authorPlaque.rotation.y = Math.PI;
     room.add(authorPlaque);
-    markInteractive(authorPlaque, 'Meja Penulis', null);
-    authorPlaque.userData.action = 'author';
     const desk = new THREE.Group();
     desk.position.set(-3.4, 0, 4.3);
     room.add(desk);
@@ -650,17 +1134,15 @@ function buildRoom(THREE, container, data, hooks) {
     const paper = addBox(0.3, 0.015, 0.42, std({ color: 0xffffff, roughness: 1 }), 0.62, 0.815, 0.05, desk);
     paper.rotation.y = -0.25;
     deskParts.push(laptopBase, laptopScreen, paper);
-    deskParts.forEach((p) => { markInteractive(p, 'Meja Penulis', null, true); p.userData.action = 'author'; });
+    [deskParts[0], laptopScreen, paper].forEach((p) => { markInteractive(p, 'Meja Penulis', null, true); p.userData.action = 'author'; });
 
     // ---------- Rak Saya (dinding selatan, timur) ----------
-    const myPlaque = makePlaque('RAK SAYA', 'Bookmark, riwayat & favoritmu', 2.6, 0.95);
+    const myPlaque = makePlaque('RAK SAYA', 'Bookmark, riwayat & favoritmu', 2.4, 0.52);
     // Sama seperti plakat Meja Penulis: dinaikkan ke atas jendela
     // selatan baru di x 3.4 (y 2.55 → 3.82) agar tidak menutupi kaca.
-    myPlaque.position.set(3.4, 3.82, 4.96);
+    myPlaque.position.set(3.4, 4.06, 4.96);
     myPlaque.rotation.y = Math.PI;
     room.add(myPlaque);
-    markInteractive(myPlaque, 'Rak Saya', null);
-    myPlaque.userData.action = 'shelf';
     const mini = new THREE.Group();
     mini.position.set(3.4, 0, 4.72);
     room.add(mini);
@@ -683,8 +1165,6 @@ function buildRoom(THREE, container, data, hooks) {
             const b = makeGenericBook(gi, t, h, 0.24);
             b.position.set(x + t / 2, baseY + 0.03 + h / 2, 0);
             mini.add(b);
-            markInteractive(b, 'Rak Saya', null);
-            b.userData.action = 'shelf';
             x += t + 0.025;
             gi += 1;
         }
@@ -715,11 +1195,14 @@ function buildRoom(THREE, container, data, hooks) {
     doorPivot = new THREE.Group();
     doorPivot.position.set(-0.52, 0, 0);
     doorGroup.add(doorPivot);
+    // Daun ditinggikan 2.20 -> 2.26 (atas 2.22 -> 2.27): celah
+    // cahaya 5 cm di atas daun lama (lubang 0..2.3, reveal atas
+    // mulai 2.27) tertutup rapat, tidak ada garis cahaya/kedip.
     const leaf = new THREE.Mesh(
-        track(new THREE.BoxGeometry(1.04, 2.2, 0.07)),
+        track(new THREE.BoxGeometry(1.04, 2.26, 0.07)),
         std({ color: 0x7c2d12, roughness: 0.7 })
     );
-    leaf.position.set(0.52, 1.12, 0);
+    leaf.position.set(0.52, 1.14, 0);
     doorPivot.add(leaf);
     const panelGeo = track(new THREE.BoxGeometry(0.78, 0.82, 0.03));
     const panelTop = new THREE.Mesh(panelGeo, wood);
@@ -727,10 +1210,10 @@ function buildRoom(THREE, container, data, hooks) {
     // sejajar muka daun): saat daun terlipat 180°, panel terbuka
     // berada di z 4.905..4.935 — TIDAK lagi menembus muka
     // wainscot (z 4.94) seperti posisi tonjolan lama.
-    panelTop.position.set(0.52, 1.6, -0.02);
+    panelTop.position.set(0.52, 1.62, -0.012);
     doorPivot.add(panelTop);
     const panelBottom = new THREE.Mesh(panelGeo, wood);
-    panelBottom.position.set(0.52, 0.62, -0.02);
+    panelBottom.position.set(0.52, 0.64, -0.012);
     doorPivot.add(panelBottom);
     const knob = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.05, 12, 10)),
@@ -745,7 +1228,7 @@ function buildRoom(THREE, container, data, hooks) {
     // didekati/diklik dan pemain berjalan sendiri keluar-masuk.
     // Keluar beneran dari Ruang 3D lewat gerbang KELUAR di pagar
     // halaman (action 'exit' pindah ke gerbang).
-    [leaf, panelTop, panelBottom, knob].forEach((m) => {
+    [leaf, knob].forEach((m) => {
         markInteractive(m, 'Pintu ke Halaman', null);
         m.userData.action = 'door';
     });
@@ -753,8 +1236,6 @@ function buildRoom(THREE, container, data, hooks) {
     exitPlaque.position.set(0, 2.78, 4.94);
     exitPlaque.rotation.y = Math.PI;
     room.add(exitPlaque);
-    markInteractive(exitPlaque, 'Pintu ke Halaman', null);
-    exitPlaque.userData.action = 'door';
     // Bidang pukul tak terlihat menutup lubang pintu: dari sisi mana
     // pun (dalam/luar, daun terbuka/tertutup), arahkan kursor ke
     // area pintu → yang terpilih selalu pintu ini, bukan Rak Buku
@@ -769,7 +1250,8 @@ function buildRoom(THREE, container, data, hooks) {
     // atap pelana di atas aula + atap datar di atas dua ruang
     // samping, plint kayu & lis di kaki dinding selatan, dua jendela
     // berbingkai di muka selatan, dan plakat nama di atas pintu.
-    const roofMat = std({ color: 0x7c2d12, roughness: 0.85 });
+    const roofTex = track(makeRoofTexture(THREE));
+    const roofMat = std({ map: roofTex, bumpMap: roofTex, bumpScale: 0.4, roughness: 0.9 });
     {
         const roofShape = new THREE.Shape();
         roofShape.moveTo(-7.0, 0);
@@ -829,6 +1311,79 @@ function buildRoom(THREE, container, data, hooks) {
     const extPlaque = makePlaque('PERPUSTAKAAN', 'Ruang Membaca', 2.4, 0.62);
     extPlaque.position.set(0, 3.6, 5.06);
     room.add(extPlaque);
+
+    // OVERHAUL fasad: fondasi batu, pilaster sudut, lis segitiga
+    // atap (gable trim), kotak bunga di bawah jendela, tirai dalam.
+    const stoneTex = track(makeStoneTexture(THREE));
+    const stoneMat = std({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.4, roughness: 0.95 });
+    // Fondasi digeser 2 cm keluar: muka dalamnya kini z 5.01,
+    // tidak lagi melintasi bidang dinding selatan (z 5) ke sudut
+    // Ruang Artikel. Kepala/kaki pilaster juga dipersempit dan
+    // digeser masuk agar tepi timurnya berhenti di x 6.48 — versi
+    // lama mencapai x 6.55 dan z 4.95, mencuat ke sudut ruangan.
+    addBox(5.98, 0.34, 0.12, stoneMat, -3.66, 0.17, 5.07);
+    addBox(5.98, 0.34, 0.12, stoneMat, 3.66, 0.17, 5.07);
+    [-6.32, 6.32].forEach((px) => {
+        addBox(0.34, 4.4, 0.14, woodDark, px, 2.2, 5.03);
+        addBox(0.42, 0.22, 0.14, wood, px - Math.sign(px) * 0.05, 4.18, 5.08);
+        addBox(0.42, 0.3, 0.14, wood, px - Math.sign(px) * 0.05, 0.42, 5.08);
+    });
+    [-1, 1].forEach((sgn) => {
+        const gable = addBox(7.35, 0.16, 0.1, woodDark, sgn * 3.5, 5.38, 5.42);
+        gable.rotation.z = -sgn * 0.278;
+    });
+    addBox(0.22, 0.34, 0.12, brassMat, 0, 6.42, 5.42);
+    [-3.4, 3.4].forEach((wx) => {
+        addBox(1.7, 0.22, 0.3, woodDark, wx, 1.42, 5.16);
+        for (let i = 0; i < 7; i++) {
+            const fx = wx - 0.72 + i * 0.24;
+            const leafBall = new THREE.Mesh(track(new THREE.SphereGeometry(0.11, 9, 7)), fabricTealMat);
+            leafBall.position.set(fx, 1.58, 5.16);
+            room.add(leafBall);
+            const flower = new THREE.Mesh(track(new THREE.SphereGeometry(0.045, 8, 6)),
+                std({ color: [0xdc2626, 0xf59e0b, 0xec4899][i % 3], roughness: 0.8 }));
+            flower.position.set(fx + 0.05, 1.67, 5.22);
+            room.add(flower);
+        }
+        // Tirai kain dalam: batang kuningan + dua panel menjuntai.
+        // PARALAKS (laporan user): batang yang menonjol 22 cm dari
+        // dinding (z 4.78) secara visual MEMOTONG lettering RAK
+        // SAYA/MEJA PENULIS dari sudut pandang rendah walau vertikal
+        // terpisah — mata 1.65 di batas jalan terdekat (z 4.4),
+        // garis singgung atas batang lama (y 3.442, z 4.78) mencapai
+        // dinding lettering (z 4.96) pada y 4.29, di atas seluruh
+        // lettering (3.80..4.32). Batang kini rapat ke dinding
+        // (z 4.90, y 3.38): garis singgung yang sama mencapai
+        // dinding pada y 3.61 — 19 cm DI BAWAH tepi bawah lettering
+        // (3.80) bahkan dari posisi terdekat & terendah; dari lebih
+        // jauh celahnya makin besar. Panel ikut rapat (z 4.87, muka
+        // belakang 4.825, tetap 10 cm bebas dari kusen 4.925) dan
+        // ujung bawahnya tetap +-19 cm di atas Rak Saya.
+        const rod = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.022, 2.44, 10)), brassMat);
+        rod.rotation.z = Math.PI / 2;
+        rod.position.set(wx, 3.38, 4.9);
+        room.add(rod);
+        [-1, 1].forEach((sgn) => {
+            const drape = addBox(0.32, 1.28, 0.09, fabricRedMat, wx + sgn * 1.06, 2.72, 4.87);
+            drape.rotation.z = sgn * 0.04;
+            addBox(0.36, 0.1, 0.11, brassMat, wx + sgn * 1.06, 2.16, 4.87);
+        });
+    });
+    // Tirai jendela barat aula (di atas bantal kucing). Panel lama
+    // benar-benar beririsan dengan ambang jendela dan pita emasnya
+    // hanya 1 cm dari kusen dalam. Panel kini dipendekkan, digeser
+    // keluar lubang, dan ditarik ke arah ruangan: ujung bawahnya
+    // 12 cm di atas ambang, muka belakangnya 10-11 cm dari kusen.
+    {
+        const rod = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.022, 3.3, 10)), brassMat);
+        rod.rotation.x = Math.PI / 2;
+        rod.position.set(-6.24, 3.46, 2.6);
+        room.add(rod);
+        [1.2, 4.0].forEach((dz) => {
+            addBox(0.09, 1.78, 0.34, fabricRedMat, -6.25, 2.54, dz);
+            addBox(0.11, 0.1, 0.36, brassMat, -6.25, 1.84, dz);
+        });
+    }
 
     // ---------- Diorama luar: jalanan di balik pintu keluar ----------
     // Langit, jalan setapak, pepohonan, tiang lampu, semak, dan siluet
@@ -892,12 +1447,22 @@ function buildRoom(THREE, container, data, hooks) {
     stars.visible = false;
     scene.add(stars);
     const [grassCanvas, grassCtx] = makeCanvas(512, 512);
-    grassCtx.fillStyle = '#7CA653';
+    grassCtx.fillStyle = '#6E9A4C';
     grassCtx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 260; i++) {
         const gx = (i * 173) % 512, gy = (i * 291) % 512, gr = 14 + (i * 37) % 40;
-        grassCtx.fillStyle = i % 2 ? 'rgba(96,138,62,0.35)' : 'rgba(146,178,102,0.35)';
+        grassCtx.fillStyle = i % 2 ? 'rgba(84,124,54,0.35)' : 'rgba(140,176,96,0.35)';
         grassCtx.beginPath(); grassCtx.ellipse(gx, gy, gr, gr * 0.6, i % 7, 0, Math.PI * 2); grassCtx.fill();
+    }
+    // Helai rumput: ribuan goresan pendek dua hijau.
+    for (let i = 0; i < 5200; i++) {
+        const gx = (i * 197) % 512, gy = (i * 311) % 512;
+        grassCtx.strokeStyle = i % 3 ? 'rgba(70,112,46,0.55)' : 'rgba(158,196,112,0.55)';
+        grassCtx.lineWidth = 1.3;
+        grassCtx.beginPath();
+        grassCtx.moveTo(gx, gy);
+        grassCtx.lineTo(gx + ((i * 13) % 5) - 2, gy - 4 - (i % 5));
+        grassCtx.stroke();
     }
     const grassTex = track(new THREE.CanvasTexture(grassCanvas));
     grassTex.wrapS = THREE.RepeatWrapping;
@@ -918,13 +1483,8 @@ function buildRoom(THREE, container, data, hooks) {
         pathCtx.fillStyle = i % 3 ? 'rgba(140,124,94,0.5)' : 'rgba(226,214,182,0.5)';
         pathCtx.fillRect(px, py, 3, 3);
     }
-    const pathTex = track(new THREE.CanvasTexture(pathCanvas));
-    pathTex.wrapS = THREE.RepeatWrapping;
-    pathTex.wrapT = THREE.RepeatWrapping;
-    pathTex.repeat.set(1, 8);
-    pathTex.colorSpace = THREE.SRGBColorSpace;
-    const pathMat = std({ roughness: 1 });
-    pathMat.map = pathTex;
+    const pathTex = track(makeStoneTexture(THREE));
+    const pathMat = std({ map: pathTex, bumpMap: pathTex, bumpScale: 0.35, roughness: 0.95 });
     const pathMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(1.9, 22)), pathMat);
     pathMesh.rotation.x = -Math.PI / 2;
     pathMesh.position.set(0, 0.004, 15.8);
@@ -1016,20 +1576,20 @@ function buildRoom(THREE, container, data, hooks) {
             g.add(f);
         });
     };
-    mkTree(-3.4, 9.5, 1.1);
+    mkTree(-3.4, 7.0, 1.1); // utara lapangan (dulu DI DALAM lapangan)
     mkTree(3.6, 11, 1.3);
-    mkTree(-4.6, 15, 1.45);
+    mkTree(-4.6, 17.3, 1.45); // selatan lapangan (dulu DI DALAM lapangan)
     mkTree(4.4, 17.5, 1.05);
     mkTree(-3.1, 21, 1.2);
     mkTree(6.2, 14, 1.55);
-    [[-1.55, 7.5], [1.6, 12.5], [-1.6, 18], [1.55, 22]].forEach(([x, z], i) => {
+    [[-1.55, 7.5], [1.6, 12.5], [-2.3, 18.1], [1.55, 22]].forEach(([x, z], i) => {
         const bush = new THREE.Mesh(track(new THREE.SphereGeometry(0.3, 10, 8)), leafMats[i % 2]);
         bush.position.set(x, 0.2, z);
         outside.add(bush);
     });
     const poleMat = std({ color: 0x33302b, roughness: 0.7, metalness: 0.4 });
     const lampHeadMat = std({ color: 0xfff6da, emissive: 0xffe9a8, emissiveIntensity: 0.55, roughness: 0.4 });
-    [[-1.7, 9], [1.7, 14.5], [-1.7, 20]].forEach(([x, z]) => {
+    [[-2.05, 7.9], [1.7, 14.5], [-1.7, 20]].forEach(([x, z]) => {
         const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.045, 0.06, 2.7, 8)), poleMat);
         pole.position.set(x, 1.35, z);
         outside.add(pole);
@@ -1054,7 +1614,7 @@ function buildRoom(THREE, container, data, hooks) {
 
     // Lapangan basket: perkerasan + garis lapangan digambar di canvas.
     const [courtCanvas, courtCtx] = makeCanvas(512, 448);
-    courtCtx.fillStyle = '#434B54';
+    courtCtx.fillStyle = '#3D4753';
     courtCtx.fillRect(0, 0, 512, 448);
     for (let i = 0; i < 900; i++) {
         const px = (i * 67) % 512, py = (i * 113) % 448;
@@ -1068,6 +1628,11 @@ function buildRoom(THREE, container, data, hooks) {
     courtCtx.beginPath(); courtCtx.arc(256, 224, 52, 0, Math.PI * 2); courtCtx.stroke();
     // Busur tiga angka + kotak kunci menghadap ring di sisi kiri (barat).
     courtCtx.beginPath(); courtCtx.arc(28, 224, 205, -1.15, 1.15); courtCtx.stroke();
+    courtCtx.fillStyle = 'rgba(127,29,45,0.85)';
+    courtCtx.fillRect(16, 224 - 74, 118, 148);
+    courtCtx.fillStyle = 'rgba(17,94,89,0.55)';
+    courtCtx.beginPath(); courtCtx.arc(256, 224, 52, 0, Math.PI * 2); courtCtx.fill();
+    courtCtx.strokeStyle = 'rgba(247,241,227,0.92)';
     courtCtx.strokeRect(16, 224 - 74, 118, 148);
     const courtTex = track(new THREE.CanvasTexture(courtCanvas));
     courtTex.colorSpace = THREE.SRGBColorSpace;
@@ -1080,8 +1645,9 @@ function buildRoom(THREE, container, data, hooks) {
     outside.add(court);
 
     // Pagar tanaman (hedge) + tiang kayu mengelilingi halaman.
-    const hedgeMat = std({ color: 0x3e6b34, roughness: 1 });
-    const hedgeTopMat = std({ color: 0x4c7d40, roughness: 1 });
+    const hedgeTex = track(makeHedgeTexture(THREE));
+    const hedgeMat = std({ map: hedgeTex, bumpMap: hedgeTex, bumpScale: 0.7, roughness: 1 });
+    const hedgeTopMat = std({ map: hedgeTex, bumpMap: hedgeTex, bumpScale: 0.7, color: 0xcfe8c0, roughness: 1 });
     const addHedge = (w, d, x, z) => {
         const h = new THREE.Mesh(track(new THREE.BoxGeometry(w, 1.02, d)), hedgeMat);
         h.position.set(x, 0.51, z);
@@ -1095,8 +1661,16 @@ function buildRoom(THREE, container, data, hooks) {
         top.position.set(x, 1.05, z);
         outside.add(top);
     };
-    addHedge(0.35, 14, -10, 12);
-    addHedge(0.35, 14, 10, 12);
+    // Pagar sisi dipendekkan di ujung utara (z 5 -> 5.10). Ujung
+    // lama pagar timur berhenti TEPAT di bidang dinding selatan
+    // Ruang Artikel (z 5, x 9.825..10.175, setinggi wainscot),
+    // sehingga muka ujung hijaunya koplanar dengan dinding dan
+    // mencuat/berkedip sebagai strip hijau di dalam ruangan.
+    // Kini ada celah nyata 10 cm dari dinding; sudutnya tetap
+    // menyatu dengan pagar depan (z 5.035..5.385). Pagar barat
+    // disamakan agar kedua sudut halaman konsisten.
+    addHedge(0.35, 13.9, -10, 12.05);
+    addHedge(0.35, 13.9, 10, 12.05);
     addHedge(9.05, 0.35, -5.475, 19);
     addHedge(9.05, 0.35, 5.475, 19);
     // Pagar depan digeser 6 cm menjauhi gedung (5.15 → 5.21) supaya
@@ -1136,14 +1710,11 @@ function buildRoom(THREE, container, data, hooks) {
         const signBoard = new THREE.Mesh(track(new THREE.BoxGeometry(2.32, 0.66, 0.09)), woodDark);
         signBoard.position.set(0, 2.28, 19);
         outside.add(signBoard);
-        markInteractive(signBoard, 'Gerbang Keluar', null);
-        signBoard.userData.action = 'exit';
-        const gatePlaque = makePlaque('KELUAR', 'Sampai jumpa!', 1.9, 0.56);
+        signBoard.raycast = () => {}; // papan nama: bukan target klik (daun gerbang yang interaktif)
+        const gatePlaque = makePlaque('KELUAR', 'Sampai jumpa!', 1.9, 0.56, null, null, 'light');
         gatePlaque.position.set(0, 2.28, 18.94);
         gatePlaque.rotation.y = Math.PI;
         outside.add(gatePlaque);
-        markInteractive(gatePlaque, 'Gerbang Keluar', null);
-        gatePlaque.userData.action = 'exit';
         const slatMat = std({ color: 0x7c4a21, roughness: 0.85 });
         const mkLeaf = (hingeX, dir) => {
             const pivot = new THREE.Group();
@@ -1158,15 +1729,55 @@ function buildRoom(THREE, container, data, hooks) {
             const bar2 = bar1.clone();
             bar2.position.y = 0.26;
             pivot.add(bar2);
-            [leafMesh, bar1, bar2].forEach((m) => {
-                markInteractive(m, 'Gerbang Keluar', null);
-                m.userData.action = 'exit';
-            });
+            markInteractive(leafMesh, 'Gerbang Keluar', null);
+            leafMesh.userData.action = 'exit';
             return pivot;
         };
         gateL = mkLeaf(-0.92, 1);
         gateR = mkLeaf(0.92, -1);
     }
+
+    // OVERHAUL halaman: bangku baca, planter bunga tepi jalan,
+    // lentera gerbang, bantalan tiang ring. Semua statis.
+    const mkBench = (x, z, rotY) => {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.rotation.y = rotY;
+        outside.add(g);
+        // Anti z-fighting: tiang sandaran lama semuka persis dengan
+        // panel kaki (x +-0.705/0.795) dan muka belakang bilah
+        // sandaran koplanar dengan muka belakang tiang (z -0.285).
+        // Tiang kini lebih ramping & masuk 3,5 cm dari muka kaki,
+        // bilah duduk 5 mm di atas kaki, dan bilah sandaran digeser
+        // ke dalam bidang tiang tanpa muka yang berhimpit.
+        [-0.75, 0.75].forEach((lx) => {
+            addBox(0.09, 0.45, 0.5, woodDark, lx, 0.225, 0, g);
+            addBox(0.08, 0.85, 0.09, woodDark, Math.sign(lx) * 0.72, 0.65, -0.24, g);
+        });
+        [0, 1, 2].forEach((i) => addBox(1.8, 0.05, 0.13, wood, 0, 0.48, -0.16 + i * 0.16, g));
+        [0.78, 0.98].forEach((y) => addBox(1.8, 0.13, 0.05, wood, 0, y, -0.235, g));
+    };
+    mkBench(7.4, 9.6, -Math.PI / 2); // digeser timur: batang pohon (6.2,14) dulu menembus dudukan bangku selatan
+    mkBench(7.4, 14.6, -Math.PI / 2);
+    [[-1.45, 17.6], [1.45, 16.6]].forEach(([px, pz]) => {
+        addBox(0.55, 0.34, 0.55, woodDark, px, 0.17, pz, outside);
+        for (let i = 0; i < 5; i++) {
+            const fb = new THREE.Mesh(track(new THREE.SphereGeometry(0.13, 9, 7)), fabricTealMat);
+            fb.position.set(px - 0.16 + (i % 3) * 0.16, 0.42, pz - 0.12 + Math.floor(i / 3) * 0.22);
+            outside.add(fb);
+            const fl = new THREE.Mesh(track(new THREE.SphereGeometry(0.05, 8, 6)),
+                std({ color: [0xdc2626, 0xf59e0b, 0xec4899, 0xffffff][i % 4], roughness: 0.8 }));
+            fl.position.set(fb.position.x + 0.06, 0.53, fb.position.z + 0.05);
+            outside.add(fl);
+        }
+    });
+    [-1.06, 1.06].forEach((gx) => {
+        const lantern = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 0.22, 0.16)), bulbMat);
+        lantern.position.set(gx, 2.42, 18.82);
+        outside.add(lantern);
+        addBox(0.22, 0.05, 0.22, woodDark, gx, 2.56, 18.82, outside);
+    });
+    addBox(0.2, 1.15, 0.24, fabricRedMat, -9.32, 1.05, 12, outside);
 
     // ---------- Ring basket & bola ----------
     const HOOP = { x: -8.62, y: 3.05, z: 12, r: 0.23 };
@@ -1283,6 +1894,39 @@ function buildRoom(THREE, container, data, hooks) {
     else if (debug.cuaca === 'cerah') { weatherLocked = true; raining = false; }
     else { raining = Math.random() < 0.35; }
 
+    // ===== Cuaca NYATA kota acuan (Open-Meteo, tanpa kunci, CORS) =====
+    // Hujan di 3D hanya turun bila di kota acuan sedang benar-benar
+    // hujan; awan nyata meredupkan matahari/langit. Fetch gagal =
+    // fallback mulus ke rol acak lama. ?cuaca= tetap menang.
+    const WEATHER_CITY = { name: 'Bandung', lat: -6.9175, lon: 107.6191 };
+    let weatherReal = false;
+    let cloudCover = 0;
+    let weatherTimer = null;
+    const RAIN_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
+    const fetchWeather = async () => {
+        if (weatherLocked || typeof fetch !== 'function') return;
+        try {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const killer = ctrl ? window.setTimeout(() => ctrl.abort(), 6000) : null;
+            const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + WEATHER_CITY.lat
+                + '&longitude=' + WEATHER_CITY.lon
+                + '&current=precipitation,weather_code,cloud_cover&timezone=Asia%2FJakarta';
+            const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+            if (killer) window.clearTimeout(killer);
+            if (!res.ok) throw new Error('cuaca');
+            const json = await res.json();
+            const cur = json && json.current;
+            if (!cur) throw new Error('cuaca');
+            weatherReal = true;
+            cloudCover = Math.max(0, Math.min(100, Number(cur.cloud_cover) || 0)) / 100;
+            setRaining((Number(cur.precipitation) || 0) > 0 || RAIN_CODES.has(Number(cur.weather_code)));
+        } catch {
+            weatherReal = false; // fallback: rol acak lama tetap jalan
+        }
+    };
+    fetchWeather();
+    weatherTimer = window.setInterval(fetchWeather, 12 * 60 * 1000);
+
     // ---------- Tanaman hias ----------
     const mkPlant = (x, z) => {
         const g = new THREE.Group();
@@ -1310,15 +1954,14 @@ function buildRoom(THREE, container, data, hooks) {
     // memang kosong.
     // ================================================================
     const addFloorCeil = (cx, cz) => {
-        const fm = std({ roughness: 1 });
         const tex = track(makeWoodTexture(THREE));
         tex.repeat.set(2, 1.5);
-        fm.map = tex;
+        const fm = std({ map: tex, bumpMap: tex, bumpScale: 0.35, roughness: 0.62, envMapIntensity: 0.35 });
         const f = new THREE.Mesh(track(new THREE.PlaneGeometry(8, 6)), fm);
         f.rotation.x = -Math.PI / 2;
         f.position.set(cx, 0, cz);
         room.add(f);
-        const c = new THREE.Mesh(track(new THREE.PlaneGeometry(8, 6)), std({ color: 0xefe7d7, roughness: 1 }));
+        const c = new THREE.Mesh(track(new THREE.PlaneGeometry(8, 6)), ceilingMat);
         c.rotation.x = Math.PI / 2;
         c.position.set(cx, 4.4, cz);
         room.add(c);
@@ -1332,12 +1975,19 @@ function buildRoom(THREE, container, data, hooks) {
         light.position.set(x, 3.3, z);
         scene.add(light);
         lampLights.push({ light, base: 11 });
-        const cord = new THREE.Mesh(track(new THREE.CylinderGeometry(0.016, 0.016, 0.72, 8)), woodDark);
+        const cord = new THREE.Mesh(track(new THREE.CylinderGeometry(0.016, 0.016, 0.72, 8)), brassMat);
         cord.position.set(x, 4.04, z);
         room.add(cord);
-        const shade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.09, 0.3, 0.3, 20, 1, true)), shadeMat);
+        const canopy = new THREE.Mesh(track(new THREE.CylinderGeometry(0.045, 0.085, 0.09, 14)), brassMat);
+        canopy.position.set(x, 4.36, z);
+        room.add(canopy);
+        const shade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.09, 0.3, 0.3, 22, 1, true)), shadeMat);
         shade.position.set(x, 3.6, z);
         room.add(shade);
+        const rimRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.3, 0.012, 8, 28)), brassMat);
+        rimRing.rotation.x = Math.PI / 2;
+        rimRing.position.set(x, 3.45, z);
+        room.add(rimRing);
         const bulb = new THREE.Mesh(track(new THREE.SphereGeometry(0.075, 14, 12)), bulbMat);
         bulb.position.set(x, 3.48, z);
         room.add(bulb);
@@ -1366,7 +2016,6 @@ function buildRoom(THREE, container, data, hooks) {
         const g = new THREE.Group();
         const frame = new THREE.Mesh(track(new THREE.BoxGeometry(w + 0.13, h + 0.13, 0.06)), frameMat);
         g.add(frame);
-        markInteractive(frame, item.title, urls.book(item.slug));
         const cm = std({ roughness: 0.5 });
         cm.map = track(makeFallbackCoverTexture(THREE, item, SPINE_COLORS[idx % SPINE_COLORS.length]));
         loadCover(item.cover_url, (tex) => { cm.map = tex; cm.needsUpdate = true; });
@@ -1374,6 +2023,8 @@ function buildRoom(THREE, container, data, hooks) {
         cover.position.z = 0.04;
         g.add(cover);
         markInteractive(cover, item.title, urls.book(item.slug));
+        cover.userData.book = item;
+        cover.userData.bookRoot = g;
         return g;
     };
 
@@ -1381,18 +2032,18 @@ function buildRoom(THREE, container, data, hooks) {
     // (1.1 m, pas selebar lubang pintu) dan dipusatkan tepat di atas
     // ambang: versi lama 2.2 m melebar sampai bertabrakan dengan
     // bingkai lukisan Mona Lisa (barat) dan menutupi sisi archway.
-    const zineDoorPlaque = makePlaque('RUANG ZINE', null, 1.1, 0.48);
-    zineDoorPlaque.position.set(-6.44, 2.78, -4.3);
+    // Lebar 1.14 + tinta maks 78% bidang -> setengah lebar tinta
+    // 0.445 m; huruf terakhir berhenti 12,5 cm sebelum tiang sudut
+    // (z -4.87 / 4.87) yang menonjol 4 cm di depan bidang lettering
+    // lama — dulu tinta mencapai +-0.565 m, persis mepet tiang itu.
+    const zineDoorPlaque = makePlaque('RUANG ZINE', null, 1.14, 0.44);
+    zineDoorPlaque.position.set(-6.42, 2.8, -4.3); // sumbu = sumbu lubang pintu barat (-4.95..-3.65)
     zineDoorPlaque.rotation.y = Math.PI / 2;
     room.add(zineDoorPlaque);
-    markInteractive(zineDoorPlaque, 'Ruang Zine', null);
-    zineDoorPlaque.userData.action = 'zines';
-    const articleDoorPlaque = makePlaque('RUANG ARTIKEL', null, 1.1, 0.48);
-    articleDoorPlaque.position.set(6.44, 2.78, 4.35);
+    const articleDoorPlaque = makePlaque('RUANG ARTIKEL', null, 1.14, 0.44);
+    articleDoorPlaque.position.set(6.42, 2.8, 4.35); // sumbu = sumbu lubang pintu timur (3.75..4.95)
     articleDoorPlaque.rotation.y = -Math.PI / 2;
     room.add(articleDoorPlaque);
-    markInteractive(articleDoorPlaque, 'Ruang Artikel', null);
-    articleDoorPlaque.userData.action = 'articles';
 
     // ---------- Pintu daun di kedua archway ----------
     // Archway kini berdaun pintu sungguhan (mekanisme sama seperti
@@ -1406,8 +2057,8 @@ function buildRoom(THREE, container, data, hooks) {
         pivot.position.set(hingeX, 0, hingeZ);
         room.add(pivot);
         const leafMat = std({ color: 0x7c2d12, roughness: 0.7 });
-        const leafMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.055, 2.3, 1.18)), leafMat);
-        leafMesh.position.set(0, 1.15, leafDirZ * 0.59);
+        const leafMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.055, 2.36, 1.18)), leafMat);
+        leafMesh.position.set(0, 1.18, leafDirZ * 0.59);
         pivot.add(leafMesh);
         const panelGeoA = track(new THREE.BoxGeometry(0.03, 0.8, 0.86));
         const panelX = hingeX > 0 ? -0.045 : 0.045; // panel menonjol ke sisi aula
@@ -1423,11 +2074,9 @@ function buildRoom(THREE, container, data, hooks) {
         );
         knobM.position.set(hingeX > 0 ? -0.07 : 0.07, 1.05, leafDirZ * 1.08);
         pivot.add(knobM);
-        [leafMesh, pTop, pBot, knobM].forEach((m) => {
-            markInteractive(m, label, null);
-            m.userData.action = 'archdoor';
-            m.userData.door = which;
-        });
+        markInteractive(leafMesh, label, null);
+        leafMesh.userData.action = 'archdoor';
+        leafMesh.userData.door = which;
         return pivot;
     };
     // Barat: engsel di tiang utara (-6.5, -4.89), daun menutup ke
@@ -1481,7 +2130,9 @@ function buildRoom(THREE, container, data, hooks) {
     addBox(8, 1.02, 0.04, wood, -10.5, 0.59, 0.96);
     addBox(0.04, 1.02, 4.65, wood, -6.54, 0.59, -1.325);
     addPendant(-10.5, -2);
-    const zineRug = new THREE.Mesh(track(new THREE.PlaneGeometry(4.6, 3.0)), std({ color: 0x0f766e, roughness: 1 }));
+    const zineRugMat = std({ roughness: 1 });
+    zineRugMat.map = track(makeRugTexture(THREE, '#115E59', '#083F3A', '#F2C14E', 88));
+    const zineRug = new THREE.Mesh(track(new THREE.PlaneGeometry(4.6, 3.0)), zineRugMat);
     zineRug.rotation.x = -Math.PI / 2;
     zineRug.position.set(-10.5, 0.012, -1.9);
     room.add(zineRug);
@@ -1527,10 +2178,8 @@ function buildRoom(THREE, container, data, hooks) {
     rackWest.rotation.y = Math.PI / 2;
     room.add(rackWest);
     const zinePlaque = makePlaque('RUANG ZINE', 'Zine & terbitan mandiri', 3.4, 0.62);
-    zinePlaque.position.set(-10.5, 3.52, -4.94);
+    zinePlaque.position.set(-10.5, 3.78, -4.94);
     room.add(zinePlaque);
-    markInteractive(zinePlaque, 'Ruang Zine — pilih zine', null);
-    zinePlaque.userData.action = 'zines';
 
     // Meja rendah + tumpukan zine teratas bisa diklik per judul.
     const zTable = new THREE.Group();
@@ -1562,10 +2211,32 @@ function buildRoom(THREE, container, data, hooks) {
     posters.forEach((p) => {
         const pm = std({ roughness: 0.85 });
         pm.map = track(makePosterTexture(p.title, p.sub, p.bg, p.fg));
+        addBox(1.27, 1.62, 0.045, woodDark, p.x, 2.5, 0.985);
         const poster = new THREE.Mesh(track(new THREE.PlaneGeometry(1.15, 1.5)), pm);
-        poster.position.set(p.x, 2.5, 0.96);
+        poster.position.set(p.x, 2.5, 0.955);
         poster.rotation.y = Math.PI;
         room.add(poster);
+    });
+    // Lampu senar Ruang Zine: dua untaian melengkung + bohlam hangat.
+    [-3.5, -0.5].forEach((lz) => {
+        const pts = [];
+        for (let i = 0; i <= 24; i++) {
+            const fx = -13.9 + (i / 24) * 6.8;
+            const fy = 3.95 - Math.sin((i / 24) * Math.PI) * 0.42;
+            pts.push(new THREE.Vector3(fx, fy, lz));
+            if (i % 2 === 0 && i > 0 && i < 24) {
+                const b = new THREE.Mesh(track(new THREE.SphereGeometry(0.038, 10, 8)), bulbMat);
+                b.position.set(fx, fy - 0.07, lz);
+                room.add(b);
+                const drop = new THREE.Mesh(track(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 5)), woodDark);
+                drop.position.set(fx, fy - 0.035, lz);
+                room.add(drop);
+            }
+        }
+        const wireGeo = track(new THREE.BufferGeometry().setFromPoints(pts));
+        const wire = new THREE.Line(wireGeo, new THREE.LineBasicMaterial({ color: 0x2a1b10 }));
+        disposables.push(wire.material);
+        room.add(wire);
     });
     mkPlant(-13.9, 0.45);
 
@@ -1579,7 +2250,9 @@ function buildRoom(THREE, container, data, hooks) {
     addBox(8, 1.02, 0.04, wood, 10.5, 0.59, -0.96);
     addBox(0.04, 1.02, 4.75, wood, 6.54, 0.59, 1.375);
     addPendant(10.5, 2);
-    const artRug = new THREE.Mesh(track(new THREE.PlaneGeometry(5.2, 3.4)), std({ color: 0x1e3a8a, roughness: 1 }));
+    const artRugMat = std({ roughness: 1 });
+    artRugMat.map = track(makeRugTexture(THREE, '#1E3A5F', '#0F2238', '#C9A24B', 99));
+    const artRug = new THREE.Mesh(track(new THREE.PlaneGeometry(5.2, 3.4)), artRugMat);
     artRug.rotation.x = -Math.PI / 2;
     artRug.position.set(10.5, 0.012, 2);
     room.add(artRug);
@@ -1597,10 +2270,21 @@ function buildRoom(THREE, container, data, hooks) {
         g.position.set(x, 0, z);
         g.rotation.y = rotY;
         room.add(g);
+        // Anti z-fighting: konstruksi lama punya tiga pasangan muka
+        // berhimpit — sisi panel kaki & rangka sandaran semuka
+        // persis dengan sisi dudukan (x +-0.26), bantal duduk
+        // tenggelam 2,5 mm ke dudukan, dan bantal sandaran masuk
+        // 17,5 mm ke rangka kayu. Kini kaki masuk 15 mm dari sisi
+        // dudukan, rangka sandaran 10 mm lebih sempit, bantal duduk
+        // melayang 5 mm di atas dudukan, dan bantal sandaran
+        // berjarak 5 mm di depan rangka — tidak ada muka koplanar
+        // maupun bantal yang beririsan dengan kayu.
         addBox(0.52, 0.06, 0.5, wood, 0, 0.47, 0, g);
-        addBox(0.52, 0.62, 0.06, wood, 0, 0.79, -0.23, g);
-        addBox(0.06, 0.47, 0.44, woodDark, -0.23, 0.235, 0, g);
-        addBox(0.06, 0.47, 0.44, woodDark, 0.23, 0.235, 0, g);
+        addBox(0.46, 0.05, 0.44, fabricNavyMat, 0, 0.53, 0.01, g);
+        addBox(0.5, 0.62, 0.06, wood, 0, 0.79, -0.23, g);
+        addBox(0.42, 0.4, 0.04, fabricNavyMat, 0, 0.82, -0.175, g);
+        addBox(0.06, 0.47, 0.44, woodDark, -0.215, 0.235, 0, g);
+        addBox(0.06, 0.47, 0.44, woodDark, 0.215, 0.235, 0, g);
     };
     makeChair(9.4, 0.95, 0);
     makeChair(11.6, 0.95, 0);
@@ -1672,12 +2356,14 @@ function buildRoom(THREE, container, data, hooks) {
         f.position.set((col - 1.5) * 1.18, row === 0 ? 0.59 : -0.59, 0.05);
         boardGroup.add(f);
     });
+    addBox(5.24, 0.1, 0.09, wood, 0, 1.24, 0.01, boardGroup);
+    addBox(5.24, 0.1, 0.09, wood, 0, -1.24, 0.01, boardGroup);
+    addBox(0.1, 2.58, 0.09, wood, -2.57, 0, 0.01, boardGroup);
+    addBox(0.1, 2.58, 0.09, wood, 2.57, 0, 0.01, boardGroup);
     const articlePlaque = makePlaque('RUANG ARTIKEL', 'Jurnal open-access pilihan', 3.4, 0.62);
-    articlePlaque.position.set(14.44, 3.82, 2);
+    articlePlaque.position.set(14.44, 3.95, 2);
     articlePlaque.rotation.y = -Math.PI / 2;
     room.add(articlePlaque);
-    markInteractive(articlePlaque, 'Ruang Artikel — pilih artikel', null);
-    articlePlaque.userData.action = 'articles';
 
     // Kabinet rendah berisi buku & berkas di dinding utara.
     const cab = new THREE.Group();
@@ -1703,6 +2389,8 @@ function buildRoom(THREE, container, data, hooks) {
             ci += 1;
         }
     });
+    addBox(CW + 0.18, 0.11, 0.42, woodDark, 0, CH + 0.04, 0, cab);
+    addBox(CW + 0.12, 0.13, 0.4, woodDark, 0, 0.04, 0, cab);
     mkPlant(13.9, 4.35);
 
     // ================================================================
@@ -1846,7 +2534,7 @@ function buildRoom(THREE, container, data, hooks) {
             headG.add(bridge);
             parts.push(bridge);
         }
-        return { group: g, parts, armL, armR, headG };
+        return { group: g, parts, hitParts: [torso, head], armL, armR, headG };
     };
 
     // ---------- Meja resepsionis + NPC pustakawan (tengah aula) ----------
@@ -1861,21 +2549,29 @@ function buildRoom(THREE, container, data, hooks) {
         addBox(0.34, 0.05, 0.24, std({ color: 0x7f1d1d, roughness: 0.8 }), -0.45, 0.8, 0.05, recep),
         addBox(0.3, 0.04, 0.22, std({ color: 0x1e3a8a, roughness: 0.8 }), -0.42, 0.845, 0.06, recep),
     ];
-    const recepPlaque = makePlaque('PUSTAKAWAN', null, 1.05, 0.3);
+    const recepPlaque = makePlaque('PUSTAKAWAN', null, 1.05, 0.3, null, null, 'light');
     recepPlaque.position.set(0, 0.44, 0.385);
     recep.add(recepPlaque);
     recepParts.push(recepPlaque);
-    recepParts.forEach((p) => {
+    [recepParts[0]].forEach((p) => {
         markInteractive(p, 'Pustakawan — minta rekomendasi buku', null, true);
         p.userData.action = 'librarian';
     });
     const librarian = makePerson({ shirt: 0x1e3a8a, pants: 0x1f2937, hair: 0x171210, glasses: true, tie: true });
     librarian.group.position.set(2.7, 0, -2.58);
     room.add(librarian.group);
-    librarian.parts.forEach((p) => {
+    librarian.hitParts.forEach((p) => {
         markInteractive(p, 'Pustakawan — minta rekomendasi buku', null, true);
         p.userData.action = 'librarian';
     });
+    // Rompi pustakawan + lencana kuningan (detail karakter).
+    const vest = new THREE.Mesh(track(new THREE.BoxGeometry(0.46, 0.5, 0.26)), fabricNavyMat);
+    vest.position.y = 0.82;
+    librarian.group.add(vest);
+    const badge = new THREE.Mesh(track(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 12)), brassMat);
+    badge.rotation.x = Math.PI / 2;
+    badge.position.set(0.13, 0.95, 0.14);
+    librarian.group.add(badge);
 
     // ---------- NPC pengunjung: pembaca duduk (Ruang Artikel) ----------
     const readerBubble = makeBubble();
@@ -1930,7 +2626,7 @@ function buildRoom(THREE, container, data, hooks) {
         seatedPage = new THREE.Mesh(pageGeo, pagesMat);
         seatedPage.position.y = 0.02;
         pagePivot.add(seatedPage);
-        parts.forEach((p) => {
+        parts.slice(0, 2).forEach((p) => {
             markInteractive(p, 'Pengunjung — sedang membaca', null, true);
             p.userData.action = 'visitor';
             p.userData.who = 'reader';
@@ -1942,11 +2638,14 @@ function buildRoom(THREE, container, data, hooks) {
     const walker = makePerson({ shirt: 0x0f766e, pants: 0x78350f, hair: 0x3b2f2f });
     walker.group.position.set(-4.2, 0, -3.4);
     room.add(walker.group);
-    walker.parts.forEach((p) => {
+    walker.hitParts.forEach((p) => {
         markInteractive(p, 'Pengunjung perpustakaan', null, true);
         p.userData.action = 'visitor';
         p.userData.who = 'walker';
     });
+    const backpack = new THREE.Mesh(track(new THREE.BoxGeometry(0.34, 0.44, 0.16)), fabricRedMat);
+    backpack.position.set(0, 0.86, -0.21);
+    walker.group.add(backpack);
     const WALKER_ROUTE = [
         { x: 4.2, z: -3.4 }, { x: 4.6, z: 1.2 }, { x: 0.5, z: 3.2 },
         { x: -4.6, z: 1.0 }, { x: -4.2, z: -3.4 },
@@ -1975,6 +2674,19 @@ function buildRoom(THREE, container, data, hooks) {
     );
     cushion.position.set(CAT_BED.x, 0.045, CAT_BED.z);
     room.add(cushion);
+    const cushionRim = new THREE.Mesh(track(new THREE.TorusGeometry(0.4, 0.055, 10, 26)), fabricRedMat);
+    cushionRim.rotation.x = Math.PI / 2;
+    cushionRim.position.set(CAT_BED.x, 0.085, CAT_BED.z);
+    room.add(cushionRim);
+    // Alas bundar teal KONSENTRIS di bawah bantal (dulu alas persegi
+    // miring mencuat asimetris dari bawah bantal — terbaca geser).
+    const catMat = new THREE.Mesh(track(new THREE.CylinderGeometry(0.55, 0.57, 0.025, 26)), fabricTealMat);
+    catMat.position.set(CAT_BED.x, 0.013, CAT_BED.z);
+    room.add(catMat);
+    const catMatRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.5, 0.016, 8, 30)), fabricRedMat);
+    catMatRing.rotation.x = Math.PI / 2;
+    catMatRing.position.set(CAT_BED.x, 0.027, CAT_BED.z);
+    room.add(catMatRing);
     const catG = new THREE.Group();
     catG.position.set(CAT_BED.x, 0, CAT_BED.z);
     room.add(catG);
@@ -2040,11 +2752,9 @@ function buildRoom(THREE, container, data, hooks) {
         legG.add(paw);
         catLegs.push(legG);
     });
-    catG.traverse((o) => {
-        if (o.isMesh) {
-            markInteractive(o, 'Kucing Perpustakaan — klik untuk mengelus', null, true);
-            o.userData.action = 'cat';
-        }
+    [catBody, catBelly, catHead].forEach((o) => {
+        markInteractive(o, 'Kucing Perpustakaan — klik untuk mengelus', null, true);
+        o.userData.action = 'cat';
     });
     const cat = {
         state: 'sleep', // sleep | walk | toBed
@@ -2206,8 +2916,11 @@ function buildRoom(THREE, container, data, hooks) {
         if (forcedHour != null) {
             hourF = forcedHour;
         } else {
-            const d = new Date();
-            hourF = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+            // Waktu Indonesia tetap (Asia/Jakarta, UTC+7 tanpa DST):
+            // pengunjung zona mana pun melihat jam & fase cahaya yang
+            // sama. Dihitung dari epoch agar kebal zona perangkat.
+            const wib = new Date(Date.now() + 7 * 3600 * 1000);
+            hourF = wib.getUTCHours() + wib.getUTCMinutes() / 60 + wib.getUTCSeconds() / 3600;
         }
         currentHour = hourF;
         let k1 = ENV_KEYS[0];
@@ -2221,9 +2934,9 @@ function buildRoom(THREE, container, data, hooks) {
         }
         const span = Math.max(0.0001, k2.h - k1.h);
         const f = Math.max(0, Math.min(1, (hourF - k1.h) / span));
-        sun.intensity = lerpN(k1.sun, k2.sun, f);
+        sun.intensity = lerpN(k1.sun, k2.sun, f) * (1 - cloudCover * 0.5);
         sun.color.lerpColors(k1.sunC, k2.sunC, f);
-        hemi.intensity = lerpN(k1.hemi, k2.hemi, f);
+        hemi.intensity = lerpN(k1.hemi, k2.hemi, f) * (1 - cloudCover * 0.22);
         amb.intensity = lerpN(k1.amb, k2.amb, f);
         const lamp = lerpN(k1.lamp, k2.lamp, f);
         lampLights.forEach(({ light, base }) => { light.intensity = lamp * base / 16; });
@@ -2231,6 +2944,7 @@ function buildRoom(THREE, container, data, hooks) {
         bulbMat.emissiveIntensity = lerpN(k1.bulb, k2.bulb, f);
         renderer.toneMappingExposure = lerpN(k1.exp, k2.exp, f);
         skyMat.color.lerpColors(k1.sky, k2.sky, f);
+        if (cloudCover > 0.05) skyMat.color.lerp(new THREE.Color(0x9aa7b4), cloudCover * 0.45);
         // Latar scene (di balik kubah langit) ikut fase — jaga-jaga
         // sudut pandang yang lolos dari kubah pun tidak hitam pekat.
         scene.background.copy(skyBgTmp.lerpColors(k1.skyBg, k2.skyBg, f));
@@ -2243,14 +2957,14 @@ function buildRoom(THREE, container, data, hooks) {
         if (clockHands) {
             const hh = hourF % 12;
             const mm = (hourF * 60) % 60;
-            const sd = new Date();
-            const ss = sd.getSeconds() + sd.getMilliseconds() / 1000;
+            const sd = new Date(Date.now() + 7 * 3600 * 1000);
+            const ss = sd.getUTCSeconds() + sd.getUTCMilliseconds() / 1000;
             clockHands.hour.rotation.z = -(hh / 12) * Math.PI * 2;
             clockHands.minute.rotation.z = -(mm / 60) * Math.PI * 2;
             clockHands.second.rotation.z = -(ss / 60) * Math.PI * 2;
         }
         // Cuaca: undian ulang berkala (kecuali dikunci untuk uji).
-        if (!weatherLocked && now > nextWeatherRoll) {
+        if (!weatherLocked && !weatherReal && now > nextWeatherRoll) {
             nextWeatherRoll = now + 150000;
             if (Math.random() < 0.35) setRaining(!raining);
         }
@@ -2644,6 +3358,181 @@ function buildRoom(THREE, container, data, hooks) {
         walkerBubble.tick(now);
     }
 
+    // ===== OVERHAUL: atmosfer (debu cahaya + berkas jendela) =====
+    {
+        const DUST_N = 240;
+        const dustPos = new Float32Array(DUST_N * 3);
+        for (let i = 0; i < DUST_N; i++) {
+            dustPos[i * 3] = -6 + Math.random() * 12;
+            dustPos[i * 3 + 1] = 0.4 + Math.random() * 3.4;
+            dustPos[i * 3 + 2] = -4.6 + Math.random() * 9.2;
+        }
+        const dustGeo = track(new THREE.BufferGeometry());
+        dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+        const dustMat = new THREE.PointsMaterial({
+            color: 0xffe9bf, size: 0.02, transparent: true, opacity: 0.5,
+            depthWrite: false, blending: THREE.AdditiveBlending,
+        });
+        disposables.push(dustMat);
+        dustPoints = new THREE.Points(dustGeo, dustMat);
+        dustPoints.frustumCulled = false;
+        dustPoints.visible = QUALITY[quality].dust;
+        scene.add(dustPoints);
+        // Berkas cahaya sangat tipis dari jendela barat & selatan.
+        shaftGroup = new THREE.Group();
+        const shaftMat = new THREE.MeshBasicMaterial({
+            color: 0xffdf9e, transparent: true, opacity: 0.045,
+            depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        });
+        disposables.push(shaftMat);
+        shaftGroup.userData.mat = shaftMat;
+        [-3.4, 3.4].forEach((wx) => {
+            // Dari atas jendela selatan (y 3.24, z 5) jatuh ke lantai
+            // aula (y 0, z 2.8): melayang di atas meja/rak, tidak
+            // memotong furnitur.
+            const sh = new THREE.Mesh(track(new THREE.PlaneGeometry(1.55, 3.9)), shaftMat);
+            sh.position.set(wx, 1.62, 3.9);
+            sh.rotation.x = 0.595;
+            shaftGroup.add(sh);
+        });
+        shaftGroup.visible = QUALITY[quality].post;
+        scene.add(shaftGroup);
+    }
+
+    // ===== OVERHAUL: gabung mesh statis + bayangan =====
+    // Semua mesh statis non-interaktif sematerial digabung jadi satu
+    // geometri (matriks dunia dibakar). Objek dinamis (pintu, gerbang,
+    // kucing, NPC, bola, jarum jam, halaman pembaca) dan interaktif
+    // tidak disentuh. Ini yang menekan draw call dari >1.300 ke <300
+    // tanpa mengurangi satu pun objek yang terlihat.
+    const mergeGeometries = (geos) => {
+        let vTotal = 0; let iTotal = 0;
+        geos.forEach((g) => {
+            vTotal += g.attributes.position.count;
+            iTotal += g.index ? g.index.count : g.attributes.position.count;
+        });
+        const pos = new Float32Array(vTotal * 3);
+        const nor = new Float32Array(vTotal * 3);
+        const uv = new Float32Array(vTotal * 2);
+        const idx = new (vTotal > 65535 ? Uint32Array : Uint16Array)(iTotal);
+        let vOff = 0; let iOff = 0;
+        geos.forEach((g) => {
+            const p = g.attributes.position;
+            const n = g.attributes.normal;
+            const u = g.attributes.uv;
+            pos.set(p.array, vOff * 3);
+            if (n) nor.set(n.array, vOff * 3);
+            if (u) uv.set(u.array, vOff * 2);
+            if (g.index) {
+                for (let i = 0; i < g.index.count; i++) idx[iOff + i] = g.index.array[i] + vOff;
+                iOff += g.index.count;
+            } else {
+                for (let i = 0; i < p.count; i++) idx[iOff + i] = i + vOff;
+                iOff += p.count;
+            }
+            vOff += p.count;
+        });
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+        out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        out.setIndex(new THREE.BufferAttribute(idx, 1));
+        out.computeBoundingSphere();
+        return out;
+    };
+    const finalizeStatic = () => {
+        scene.updateMatrixWorld(true);
+        const dynRoots = [catG, walker.group, librarian.group, doorPivot, gateL, gateR,
+            archDoors.west.pivot, archDoors.east.pivot, ball, seatedPage, skyDome, shaftGroup];
+        const isDyn = (o) => {
+            let p = o;
+            while (p) { if (dynRoots.includes(p)) return true; p = p.parent; }
+            return false;
+        };
+        const inter = new Set(interactives);
+        // Bendera bayangan per mesh sebelum penggabungan.
+        scene.traverse((o) => {
+            if (!o.isMesh) return;
+            const m = o.material;
+            if (Array.isArray(m) || m.transparent || !m.isMeshStandardMaterial) return;
+            o.receiveShadow = true;
+            const flat = o.geometry && o.geometry.type === 'PlaneGeometry';
+            const emissive = m.emissiveIntensity > 1.2;
+            o.castShadow = !flat && !emissive && m !== wallMat;
+        });
+        const groups = new Map();
+        const singles = [];
+        scene.traverse((o) => {
+            if (!o.isMesh || inter.has(o) || isDyn(o)) return;
+            const m = o.material;
+            if (Array.isArray(m) || !m.isMeshStandardMaterial || m.transparent) return;
+            if (!groups.has(m)) groups.set(m, []);
+            groups.get(m).push(o);
+        });
+        groups.forEach((meshes, mat) => {
+            if (meshes.length < 2) { singles.push(meshes[0]); return; }
+            const geos = meshes.map((o) => {
+                const g = o.geometry.clone();
+                g.applyMatrix4(o.matrixWorld);
+                return g;
+            });
+            const merged = new THREE.Mesh(track(mergeGeometries(geos)), mat);
+            merged.castShadow = meshes.some((o) => o.castShadow);
+            merged.receiveShadow = true;
+            merged.frustumCulled = false;
+            scene.add(merged);
+            meshes.forEach((o) => { if (o.parent) o.parent.remove(o); });
+            geos.forEach((g) => g.dispose());
+        });
+    };
+    finalizeStatic();
+
+    // ================================================================
+    // BACA BUKU — transplantasi mekanisme BacaDiRuang (jalur v6->v7.1)
+    // atas permintaan user: buku terbuka sebagai OVERLAY DOM/CSS di
+    // atas ruangan (komponen BacaDiRuang di bawah), BUKAN mesh 3D di
+    // depan kamera. Overlay tidak pernah beririsan geometri rak/
+    // dinding dari posisi berdiri mana pun — itulah yang kemarin
+    // aman. Mesin 3D di sini hanya menjembatani: klik buku/zine/
+    // artikel -> hooks.onOpenBook(book); selama overlay terbuka
+    // gerakan & look diblokir (readerActive) dan pointer-lock
+    // dilepas agar kursor bisa dipakai. Aturan akses tidak berubah:
+    // pdf_url hanya dikirim server untuk user login, tamu menerima
+    // pratinjau sampul + ajakan login di overlay.
+    // (Catatan asal: ZIP v6 sendiri belum punya baca-di-3D — klik
+    // buku di v6 menavigasi ke halaman Reader; pembaca overlay ini
+    // lahir di v7.1 yang melanjutkan v6.)
+    // ================================================================
+    const readerState = { phase: 'idle', book: null, page: 1, total: 0, phaseStart: 0 };
+    const readerActive = () => readerState.phase !== 'idle';
+    const openReader = (book) => {
+        if (!book || exiting) return;
+        // Overlay baca butuh kursor: tahan + lepas pointer-lock
+        // SECARA SINKRON di mesin (beginUiOpen di bagian Pointer
+        // Lock), bukan menunggu effect React — permintaan lock dari
+        // klik yang sama bersifat async dan bisa menang balapan
+        // melawan pelepasan, membuat kursor hilang di atas overlay.
+        beginUiOpen();
+        readerState.phase = 'reading';
+        readerState.book = book;
+        readerState.page = book.start_page || 1;
+        readerState.total = book.page_count || 0;
+        readerState.phaseStart = performance.now();
+        setHovered(null, 0, 0);
+        if (hooks.onOpenBook) hooks.onOpenBook(book);
+    };
+    const closeReader = () => {
+        if (readerState.phase === 'idle') return;
+        readerState.phase = 'idle';
+        readerState.book = null;
+        if (hooks.onCloseBook) hooks.onCloseBook();
+    };
+    const syncReaderPage = (page, total) => {
+        readerState.page = page;
+        if (total) readerState.total = total;
+    };
+    const disposeReader = () => { readerState.phase = 'idle'; readerState.book = null; };
+
     // ---------- Interaksi: lihat sekeliling + klik/ketuk ----------
     let yaw = 0;
     let pitch = 0;
@@ -2691,16 +3580,16 @@ function buildRoom(THREE, container, data, hooks) {
         { minX: 9.25, maxX: 11.75, minZ: -1.0, maxZ: -0.5 }, // Kabinet artikel
         { minX: 1.8, maxX: 3.6, minZ: -2.9, maxZ: -1.7 }, // Meja pustakawan + pustakawan
         { minX: -9.55, maxX: -9.1, minZ: 11.65, maxZ: 12.35 }, // Tiang ring basket
-        { minX: -1.85, maxX: -1.55, minZ: 8.85, maxZ: 9.15 }, // Lampu halaman (barat)
+        { minX: -2.2, maxX: -1.9, minZ: 7.75, maxZ: 8.05 }, // Lampu halaman (barat, utara lapangan)
         { minX: 1.55, maxX: 1.85, minZ: 14.35, maxZ: 14.65 }, // Lampu halaman (timur)
-        { minX: -3.7, maxX: -3.1, minZ: 9.2, maxZ: 9.8 }, // Pohon halaman
+        { minX: -3.7, maxX: -3.1, minZ: 6.7, maxZ: 7.3 }, // Pohon halaman (utara lapangan)
         { minX: 3.3, maxX: 3.9, minZ: 10.7, maxZ: 11.3 }, // Pohon halaman
-        { minX: -4.9, maxX: -4.3, minZ: 14.7, maxZ: 15.3 }, // Pohon halaman
+        { minX: -4.9, maxX: -4.3, minZ: 17.0, maxZ: 17.6 }, // Pohon halaman (selatan lapangan)
         { minX: 4.1, maxX: 4.7, minZ: 17.2, maxZ: 17.8 }, // Pohon halaman
         { minX: 5.9, maxX: 6.5, minZ: 13.7, maxZ: 14.3 }, // Pohon halaman
         { minX: -1.87, maxX: -1.23, minZ: 7.18, maxZ: 7.82 }, // Semak tepi jalan
         { minX: 1.28, maxX: 1.92, minZ: 12.18, maxZ: 12.82 }, // Semak tepi jalan
-        { minX: -1.92, maxX: -1.28, minZ: 17.68, maxZ: 18.32 }, // Semak tepi jalan
+        { minX: -2.62, maxX: -1.98, minZ: 17.78, maxZ: 18.42 }, // Semak tepi jalan
         // --- Ronde 2: furnitur yang sebelumnya bisa ditembus ---
         { minX: 9.14, maxX: 9.66, minZ: 0.69, maxZ: 1.21 }, // Kursi artikel (barat-utara)
         { minX: 11.34, maxX: 11.86, minZ: 0.69, maxZ: 1.21 }, // Kursi artikel (timur-utara)
@@ -2710,6 +3599,10 @@ function buildRoom(THREE, container, data, hooks) {
         { minX: 5.67, maxX: 6.23, minZ: -4.58, maxZ: -4.02 }, // Tanaman aula (timur-utara)
         { minX: -14.18, maxX: -13.62, minZ: 0.17, maxZ: 0.73 }, // Tanaman Ruang Zine
         { minX: 13.62, maxX: 14.18, minZ: 4.07, maxZ: 4.63 }, // Tanaman Ruang Artikel
+        { minX: 7.05, maxX: 7.75, minZ: 8.65, maxZ: 10.55 }, // Bangku halaman (utara)
+        { minX: 7.05, maxX: 7.75, minZ: 13.65, maxZ: 15.55 }, // Bangku halaman (selatan)
+        { minX: -1.75, maxX: -1.15, minZ: 17.3, maxZ: 17.9 }, // Planter bunga (selatan lapangan)
+        { minX: 1.15, maxX: 1.75, minZ: 16.3, maxZ: 16.9 }, // Planter bunga
     ];
     // Area jalan = gabungan persegi (koordinat pusat kamera): aula,
     // dua strip lubang pintu, Ruang Zine, Ruang Artikel. Margin
@@ -2769,7 +3662,7 @@ function buildRoom(THREE, container, data, hooks) {
         };
     };
     const onMoveKeyDown = (e) => {
-        if (disposed || exiting) return;
+        if (disposed || exiting || readerActive()) return;
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (isTypingTarget(e.target) || uiBlocked() || !stageInView()) return;
         if (e.code === 'Space') {
@@ -2986,37 +3879,107 @@ function buildRoom(THREE, container, data, hooks) {
         return hits[0].distance <= INTERACT_MAX_DIST ? hits[0].object : null;
     };
 
+    let downPX = 0;
+    let downPY = 0;
     const onPointerDown = (e) => {
         if (exiting) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return; // klik kanan/tengah bukan interaksi
+
         resetAnim = null;
         dragging = true;
         dragDist = 0;
+        downPX = e.clientX;
+        downPY = e.clientY;
         lastPX = e.clientX;
         lastPY = e.clientY;
-        dom.setPointerCapture(e.pointerId);
+        try { dom.setPointerCapture(e.pointerId); } catch { /* abaikan */ }
     };
     const onPointerMove = (e) => {
         if (exiting) return;
         mouseX = e.clientX;
         mouseY = e.clientY;
-        if (dragging) {
+        if (pointerLocked) {
+            // Mouse-look FPS: gerakan mouse langsung memutar kamera
+            // (sensitivitas & batas pitch setara drag-look). Panel
+            // terbuka melepas lock, jadi mengetik tidak memutar.
+            if (!uiBlocked() && !readerActive()) {
+                yaw -= (e.movementX || 0) * 0.0024;
+                pitch -= (e.movementY || 0) * 0.0024;
+                pitch = Math.max(-1.05, Math.min(1.05, pitch));
+            }
+            return;
+        }
+        if (dragging && !readerActive()) {
             const dx = e.clientX - lastPX;
             const dy = e.clientY - lastPY;
-            dragDist += Math.abs(dx) + Math.abs(dy);
+            // Jarak dari titik tekan (bukan akumulasi gerakan):
+            // klik yang bergeser sedikit tetap terhitung klik.
+            dragDist = Math.max(dragDist, Math.hypot(e.clientX - downPX, e.clientY - downPY));
             yaw -= dx * 0.0032;
             pitch -= dy * 0.0032;
             pitch = Math.max(-1.05, Math.min(1.05, pitch));
             lastPX = e.clientX;
             lastPY = e.clientY;
-            if (dragDist > 8 && hovered) setHovered(null, e.clientX, e.clientY);
+            if (dragDist > 12 && hovered) setHovered(null, e.clientX, e.clientY);
         }
     };
     const onPointerUp = (e) => {
         if (exiting) return;
-        const wasDrag = dragDist > 8;
+        if (e.pointerType === 'mouse' && e.button !== 0) { dragging = false; return; }
+        const wasDrag = dragDist > 12;
+        const downX = downPX;
+        const downY = downPY;
         dragging = false;
-        if (wasDrag) return;
-        const mesh = pick(e.clientX, e.clientY);
+        // Overlay baca terbuka: klik tidak diteruskan ke ruangan
+        // (overlay DOM menutupi canvas; ini pengaman saja).
+        if (readerActive()) return;
+        // Klik yang bergeser >12 px saat ditekan: tetap klik bila
+        // titik tekan & titik lepas mengenai objek yang SAMA (mouse
+        // meluncur sedikit di atas buku bukan niat drag-look).
+        // Pick dilakukan SEBELUM keputusan pointer-lock di bawah,
+        // supaya klik yang membuka panel/overlay tidak ikut
+        // meminta kunci mouse (lihat catatan beginUiOpen).
+        let mesh = null;
+        let dragMismatch = false;
+        if (pointerLocked) {
+            mesh = centerPick();
+        } else if (!wasDrag) {
+            mesh = pick(e.clientX, e.clientY);
+        } else {
+            const a = pick(downX, downY);
+            const b = pick(e.clientX, e.clientY);
+            if (a && a === b) mesh = a;
+            else dragMismatch = true;
+        }
+        // Klik pembuka UI (panel katalog/zine/artikel/Rak Saya/
+        // Meja Penulis/lukisan/pustakawan + overlay baca buku):
+        // tahan & lepas pointer-lock sinkron, TANPA meminta lock
+        // baru — panel butuh kursor yang terlihat untuk memilih.
+        // Klik lain di fullscreen tanpa lock tetap MEMINTA kunci
+        // mouse sekaligus berinteraksi pada klik yang sama
+        // (Perbaikan3): versi lama menelan klik pertama hanya
+        // untuk mengunci, dan bila lock ditolak browser (cooldown
+        // setelah Esc) setiap klik berikutnya ikut tertelan.
+        // Dulu permintaan lock itu juga ikut terkirim pada klik
+        // pembuka panel; karena grant-nya async, ia kadang menang
+        // balapan melawan pelepasan lock dari effect React dan
+        // kursor hilang di atas panel yang baru terbuka.
+        const opensUi = !!mesh && (
+            mesh.userData.action === 'author'
+            || mesh.userData.action === 'shelf'
+            || mesh.userData.action === 'painting'
+            || mesh.userData.action === 'catalog'
+            || mesh.userData.action === 'zines'
+            || mesh.userData.action === 'articles'
+            || mesh.userData.action === 'librarian'
+            || !!mesh.userData.book
+        );
+        if (opensUi) {
+            beginUiOpen();
+        } else if (isFullscreenMode && !pointerLocked && canPointerLock() && !uiBlocked()) {
+            requestLock();
+        }
+        if (dragMismatch) return;
         if (!mesh) {
             lastTapMesh = null;
             setHovered(null, e.clientX, e.clientY);
@@ -3124,6 +4087,15 @@ function buildRoom(THREE, container, data, hooks) {
             tryPickupBall();
             return;
         }
+        // Buku/zine/artikel: buka overlay baca BacaDiRuang di atas
+        // ruangan (mekanisme jalur v7.1 yang aman dari nembus rak),
+        // bukan navigasi keluar ruangan.
+        if (mesh.userData.book) {
+            lastTapMesh = null;
+            setHovered(null, e.clientX, e.clientY);
+            openReader(mesh.userData.book, mesh);
+            return;
+        }
         const isTouch = e.pointerType === 'touch';
         const now = Date.now();
         if (isTouch && (lastTapMesh !== mesh || now - lastTapTime > 2600)) {
@@ -3137,6 +4109,68 @@ function buildRoom(THREE, container, data, hooks) {
         setHovered(null, e.clientX, e.clientY);
         hooks.onNavigate(mesh.userData.url);
     };
+    // ===== Pointer Lock (fullscreen desktop non-sentuh) =====
+    // Di layar penuh, mouse langsung memutar kamera gaya FPS tanpa
+    // drag; interaksi dari tengah layar (crosshair di React).
+    // Panel terbuka = lock dilepas (butuh kursor); klik canvas
+    // setelah panel tutup = kunci lagi. Sentuh/embedded = drag lama.
+    let isFullscreenMode = false;
+    let pointerLocked = false;
+    // Penahan lock selama panel/overlay terbuka. Di-set SINKRON di
+    // mesin saat UI dibuka (beginUiOpen), dibersihkan React lewat
+    // setUiOpen(false) saat panel & overlay sama-sama tertutup.
+    // Tanpa ini ada balapan: klik pembuka panel meminta lock
+    // (grant async), effect React melepas lock sebelum grant
+    // tiba (flag pointerLocked masih false, pelepasan jadi
+    // no-op), lalu grant datang dan kursor hilang di atas panel.
+    let uiLockSuppressed = false;
+    const canPointerLock = () => !coarsePointer && !!dom.requestPointerLock;
+    const requestLock = () => {
+        if (!isFullscreenMode || !canPointerLock() || pointerLocked) return;
+        // Panel/overlay terbuka (atau sedang dibuka) butuh kursor:
+        // jangan pernah meminta lock — termasuk dari setFullscreen
+        // (tombol F) saat panel masih tampil.
+        if (uiLockSuppressed || readerActive()) return;
+        try {
+            const r = dom.requestPointerLock();
+            if (r && r.catch) r.catch(() => {});
+        } catch { /* browser menolak: klik canvas berikutnya mencoba lagi */ }
+    };
+    const releaseLock = () => {
+        // Cek elemen lock yang sebenarnya, bukan hanya flag lokal:
+        // flag bisa tertinggal dari keadaan browser saat grant/
+        // release async sedang berjalan.
+        if (document.pointerLockElement === dom && document.exitPointerLock) {
+            document.exitPointerLock();
+        }
+    };
+    // Dipanggil sinkron tepat sebelum panel/overlay dibuka dari
+    // mesin 3D (klik objek & openReader): tahan lock baru dan
+    // lepas lock yang sedang aktif pada klik yang sama.
+    const beginUiOpen = () => {
+        uiLockSuppressed = true;
+        releaseLock();
+    };
+    const onPointerLockChange = () => {
+        pointerLocked = document.pointerLockElement === dom;
+        dragging = false;
+        // Grant yang tiba TERLAMBAT (permintaan dari klik/setFullscreen
+        // sebelumnya) saat panel/overlay sudah terbuka: lepas lagi
+        // seketika agar kursor tetap terlihat untuk memilih.
+        if (pointerLocked && (uiLockSuppressed || readerActive())) {
+            releaseLock();
+            return;
+        }
+        if (hooks.onPointerLock) hooks.onPointerLock(pointerLocked);
+        if (!pointerLocked) setHovered(null, 0, 0);
+    };
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    const centerPick = () => {
+        const rect = dom.getBoundingClientRect();
+        return pick(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    };
+
+    const onPointerCancel = () => { dragging = false; dragDist = 0; };
     const onPointerEnter = () => { mouseIn = true; };
     const onPointerLeave = () => { mouseIn = false; setHovered(null, 0, 0); };
     const onResize = () => {
@@ -3146,11 +4180,16 @@ function buildRoom(THREE, container, data, hooks) {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
+        const pr = renderer.getPixelRatio();
+        postRT.setSize(Math.max(2, Math.round(w * pr)), Math.max(2, Math.round(h * pr)));
     };
+    onResizeRef.fn = onResize;
+    onResize();
 
     dom.addEventListener('pointerdown', onPointerDown);
     dom.addEventListener('pointermove', onPointerMove);
     dom.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('pointercancel', onPointerCancel);
     dom.addEventListener('pointerenter', onPointerEnter);
     dom.addEventListener('pointerleave', onPointerLeave);
     window.addEventListener('resize', onResize);
@@ -3158,6 +4197,8 @@ function buildRoom(THREE, container, data, hooks) {
     const lookTarget = new THREE.Vector3();
     let raf = 0;
     let lastFrameAt = performance.now();
+    let fpsFrames = 0;
+    let fpsWindowStart = performance.now();
     const animate = () => {
         raf = requestAnimationFrame(animate);
         const frameNow = performance.now();
@@ -3166,7 +4207,7 @@ function buildRoom(THREE, container, data, hooks) {
         // Berjalan hanya di luar animasi keluar; animasi keluar tetap
         // berangkat dari posisi kamera saat ini (di mana pun user
         // sedang berdiri) lewat exitFrom yang ditangkap di startExit.
-        if (!exiting) stepMovement(dt);
+        if (!exiting && !readerActive()) stepMovement(dt);
         if (exiting && exitFrom && exitPath) {
             const t = Math.min(1, (performance.now() - exitStart) / EXIT_DURATION);
             // Luncur menyusuri jalur (posisi pemain → pintu → halaman
@@ -3200,16 +4241,51 @@ function buildRoom(THREE, container, data, hooks) {
         updateLife(dt, frameNow);
         updateBall(dt, frameNow);
         updateEnvironment(dt, frameNow);
+        if (dustPoints && dustPoints.visible) {
+            dustPoints.rotation.y = frameNow * 0.000008;
+            dustPoints.position.y = Math.sin(frameNow * 0.00012) * 0.05;
+        }
+        if (shaftGroup && shaftGroup.visible) {
+            shaftGroup.userData.mat.opacity = 0.012 + Math.min(1, sun.intensity / 1.6) * 0.04;
+        }
         lookTarget.set(
             camera.position.x - Math.sin(yaw) * Math.cos(pitch),
             camera.position.y + Math.sin(pitch),
             camera.position.z - Math.cos(yaw) * Math.cos(pitch)
         );
         camera.lookAt(lookTarget);
-        if (!dragging && mouseIn && !exiting) {
-            setHovered(pick(mouseX, mouseY), mouseX, mouseY);
+        if (!exiting && !readerActive()) {
+            if (pointerLocked) {
+                const rect = dom.getBoundingClientRect();
+                setHovered(centerPick(), rect.left + rect.width / 2, rect.top + rect.height / 2);
+            } else if (!dragging && mouseIn) {
+                setHovered(pick(mouseX, mouseY), mouseX, mouseY);
+            }
         }
-        renderer.render(scene, camera);
+        if (QUALITY[quality].post) {
+            postFxMat.uniforms.uTime.value = frameNow / 1000;
+            postFxMat.uniforms.uExposure.value = renderer.toneMappingExposure;
+            renderer.setRenderTarget(postRT);
+            renderer.render(scene, camera);
+            renderer.setRenderTarget(null);
+            renderer.render(postScene, postCam);
+        } else {
+            renderer.render(scene, camera);
+        }
+        // Adaptasi kualitas dari sampel FPS (mode auto saja).
+        if (qualityAuto && !disposed) {
+            fpsFrames += 1;
+            if (frameNow - fpsWindowStart > 2500) {
+                const fps = fpsFrames / ((frameNow - fpsWindowStart) / 1000);
+                fpsFrames = 0;
+                fpsWindowStart = frameNow;
+                if (fps < 42 && quality !== 'rendah') {
+                    applyQuality(quality === 'tinggi' ? 'sedang' : 'rendah');
+                } else if (fps > 58 && quality === 'sedang' && !coarsePointer) {
+                    applyQuality('tinggi');
+                }
+            }
+        }
         if (!firstFrameDone) {
             firstFrameDone = true;
             maybeReady();
@@ -3228,8 +4304,13 @@ function buildRoom(THREE, container, data, hooks) {
         dom.removeEventListener('pointerdown', onPointerDown);
         dom.removeEventListener('pointermove', onPointerMove);
         dom.removeEventListener('pointerup', onPointerUp);
+        dom.removeEventListener('pointercancel', onPointerCancel);
         dom.removeEventListener('pointerenter', onPointerEnter);
         dom.removeEventListener('pointerleave', onPointerLeave);
+        document.removeEventListener('pointerlockchange', onPointerLockChange);
+        releaseLock();
+        if (weatherTimer) window.clearInterval(weatherTimer);
+        disposeReader();
         scene.traverse((obj) => {
             if (obj.geometry) obj.geometry.dispose();
             if (obj.material) {
@@ -3261,6 +4342,23 @@ function buildRoom(THREE, container, data, hooks) {
             pitch = 0;
         },
         setJoystick: (x, y) => { joyVec.x = x; joyVec.y = y; },
+        setFullscreen: (v) => {
+            isFullscreenMode = !!v;
+            if (isFullscreenMode) requestLock();
+            else releaseLock();
+        },
+        releasePointerLock: () => releaseLock(),
+        requestPointerLock: () => requestLock(),
+        // React memberi tahu keadaan panel/overlay: terbuka = tahan
+        // + lepas lock; tertutup semua = penahan dibersihkan,
+        // klik canvas berikutnya mengunci mouse lagi seperti biasa.
+        setUiOpen: (open) => {
+            if (open) beginUiOpen();
+            else uiLockSuppressed = false;
+        },
+        openBook: (book) => openReader(book),
+        closeBook: () => closeReader(),
+        syncReadingPage: (page, total) => syncReaderPage(page, total),
         shootBall,
         resetBall,
         petCat: () => petCat(true),
@@ -3286,6 +4384,16 @@ function buildRoom(THREE, container, data, hooks) {
             score: ballState.score,
             streak: ballState.streak,
             best: ballState.best,
+            quality,
+            pointerLocked,
+            drawCalls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            reading: readerState.phase,
+            readPage: readerState.page,
+            readTotal: readerState.total,
+            weatherReal,
+            cloudCover,
+            weatherCity: WEATHER_CITY.name,
         }),
     };
 }
@@ -3325,11 +4433,41 @@ function createAmbience() {
     let disposed = false;
     let chordIdx = 0;
     let padNodes = [];
+    // Status suspend/resume tab: `hidden` membekukan semua
+    // penjadwal; `muted`/`rainOn` diingat agar resume memulihkan
+    // keadaan persis seperti sebelum tab disembunyikan (termasuk
+    // tetap senyap bila suara dimatikan saat tab tersembunyi).
+    let hidden = false;
+    let muted = false;
+    let rainOn = false;
+    let rainLevel = 1; // 1 = di halaman, ~0.22 = di dalam gedung
+    let rainTarget = -1;
+    const MASTER_LEVEL = 0.9;
     const timers = new Set();
     const later = (fn, ms) => {
         const id = window.setTimeout(() => { timers.delete(id); if (!disposed) fn(); }, ms);
         timers.add(id);
         return id;
+    };
+    const clearTimers = () => {
+        timers.forEach((id) => window.clearTimeout(id));
+        timers.clear();
+    };
+    // Matikan lapisan pad yang ada seketika (dipakai saat resume
+    // agar pad lama tidak berlapis dengan pad baru).
+    const stopPad = () => {
+        if (ctx) {
+            const now = ctx.currentTime;
+            padNodes.forEach((n) => {
+                try {
+                    n.gain.gain.cancelScheduledValues(now);
+                    n.gain.gain.setValueAtTime(0, now);
+                    n.osc.stop(now);
+                } catch { /* abaikan */ }
+                try { n.osc.disconnect(); n.gain.disconnect(); } catch { /* abaikan */ }
+            });
+        }
+        padNodes = [];
     };
     const CHORDS = [
         [130.81, 164.81, 196.0, 246.94], // Cmaj7
@@ -3344,7 +4482,7 @@ function createAmbience() {
         return src;
     };
     const playChord = () => {
-        if (!ctx || disposed) return;
+        if (!ctx || disposed || hidden) return;
         const now = ctx.currentTime;
         padNodes.forEach((n) => {
             try {
@@ -3373,14 +4511,17 @@ function createAmbience() {
         later(playChord, 9000);
     };
     const schedulePageFlip = () => {
+        if (hidden || disposed) return;
         later(() => {
+            if (hidden || disposed) return;
             api.pageFlip();
             schedulePageFlip();
         }, 20000 + Math.random() * 30000);
     };
     const scheduleCrackle = () => {
+        if (hidden || disposed) return;
         later(() => {
-            if (ctx && !disposed) {
+            if (ctx && !disposed && !hidden) {
                 const src = ctx.createBufferSource();
                 src.buffer = noiseBuf;
                 const hp = ctx.createBiquadFilter();
@@ -3399,7 +4540,7 @@ function createAmbience() {
         }, 2500 + Math.random() * 4000);
     };
     const burst = (dur, filterType, f0, f1, peak) => {
-        if (!ctx || disposed) return;
+        if (!ctx || disposed || hidden) return;
         const src = ctx.createBufferSource();
         src.buffer = noiseBuf;
         const flt = ctx.createBiquadFilter();
@@ -3419,8 +4560,9 @@ function createAmbience() {
     const api = {
         start() {
             if (disposed) return;
+            hidden = typeof document !== 'undefined' && document.hidden;
             if (started) {
-                if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+                api.resume();
                 return;
             }
             try {
@@ -3428,8 +4570,19 @@ function createAmbience() {
                 if (!AC) return;
                 ctx = new AC();
                 master = ctx.createGain();
-                master.gain.value = 0.9;
-                master.connect(ctx.destination);
+                master.gain.value = MASTER_LEVEL;
+                // Pengaman akhir: limiter di ujung rantai master.
+                // Ambience normal berada di bawah ambangnya; lonjakan
+                // apa pun (mis. bunyi yang terantre) tidak bisa
+                // melebihi volume normal ambience.
+                const limiter = ctx.createDynamicsCompressor();
+                limiter.threshold.value = -16;
+                limiter.knee.value = 0;
+                limiter.ratio.value = 20;
+                limiter.attack.value = 0.002;
+                limiter.release.value = 0.2;
+                master.connect(limiter);
+                limiter.connect(ctx.destination);
                 const len = ctx.sampleRate * 2;
                 noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
                 const d = noiseBuf.getChannelData(0);
@@ -3471,22 +4624,32 @@ function createAmbience() {
             } catch { /* audio tidak tersedia: diam saja */ }
         },
         setMuted(m) {
-            if (!ctx || !master) return;
+            muted = !!m;
+            // Saat tab tersembunyi cukup ingat keadaannya; gain
+            // master diatur ulang oleh fade-in saat resume.
+            if (!ctx || !master || hidden) return;
             const now = ctx.currentTime;
             master.gain.cancelScheduledValues(now);
             master.gain.setValueAtTime(master.gain.value, now);
-            master.gain.linearRampToValueAtTime(m ? 0 : 0.9, now + 0.25);
+            master.gain.linearRampToValueAtTime(muted ? 0 : MASTER_LEVEL, now + 0.25);
         },
-        setRain(on) {
-            if (!ctx || !rainGain) return;
+        setRain(on, level = 1) {
+            rainOn = !!on;
+            rainLevel = Math.max(0, Math.min(1, level));
+            if (!ctx || !rainGain || hidden) return;
+            const target = rainOn ? 0.05 * rainLevel : 0;
+            if (Math.abs(target - rainTarget) < 0.0015) return;
+            rainTarget = target;
             const now = ctx.currentTime;
             rainGain.gain.cancelScheduledValues(now);
             rainGain.gain.setValueAtTime(rainGain.gain.value, now);
-            rainGain.gain.linearRampToValueAtTime(on ? 0.05 : 0, now + 1.4);
+            // Fade mengikuti posisi pemain melewati pintu (dipanggil
+            // berkala dari polling): halus, bukan potong kasar.
+            rainGain.gain.linearRampToValueAtTime(target, now + 0.7);
         },
         pageFlip() { burst(0.22, 'bandpass', 950, 420, 0.13); },
         step(alt) {
-            if (!ctx || disposed) return;
+            if (!ctx || disposed || hidden) return;
             const src = ctx.createBufferSource();
             src.buffer = noiseBuf;
             src.playbackRate.value = alt ? 0.92 : 1.06;
@@ -3503,12 +4666,52 @@ function createAmbience() {
             src.start(now, Math.random() * 1.2, 0.1);
         },
         swish() { burst(0.3, 'bandpass', 2600, 680, 0.22); },
-        suspend() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); },
-        resume() { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); },
+        suspend() {
+            // Tab tersembunyi: bekukan SEMUA penjadwal (progresi
+            // akor, crackle, balik halaman) bersama konteksnya.
+            // Tanpa ini timer setTimeout tetap berjalan sementara
+            // ctx.currentTime membeku, sehingga puluhan bunyi
+            // one-shot terantre di titik waktu audio yang sama
+            // dan meledak serentak saat tab kembali terlihat.
+            hidden = true;
+            clearTimers();
+            if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+        },
+        resume() {
+            if (!ctx || !master || disposed) return;
+            if (typeof document !== 'undefined' && document.hidden) return;
+            // Sudah jalan normal (mis. dipanggil tiap gestur):
+            // jangan fade/restart apa pun.
+            if (ctx.state === 'running' && !hidden) return;
+            hidden = false;
+            clearTimers();
+            stopPad();
+            const now = ctx.currentTime;
+            // Fade-in halus dari 0 selama 1 dtk (otomasi dipasang
+            // sebelum resume, jadi ramp mulai tepat saat konteks
+            // jalan lagi). Sisa bunyi lama yang masih terjadwal
+            // di titik beku ikut teredam, bukan meledak. Bila
+            // suara sedang dimatikan, targetnya tetap 0.
+            master.gain.cancelScheduledValues(now);
+            master.gain.setValueAtTime(0, now);
+            master.gain.linearRampToValueAtTime(muted ? 0 : MASTER_LEVEL, now + 1.0);
+            if (rainGain) {
+                rainGain.gain.cancelScheduledValues(now);
+                rainGain.gain.setValueAtTime(rainGain.gain.value, now);
+                rainTarget = rainOn ? 0.05 * rainLevel : 0;
+                rainGain.gain.linearRampToValueAtTime(rainTarget, now + 1.4);
+            }
+            if (ctx.state !== 'running') ctx.resume().catch(() => {});
+            // Penjadwal mulai ulang dari keadaan bersih: satu
+            // lapisan pad saja, crackle & balik halaman segar.
+            playChord();
+            schedulePageFlip();
+            scheduleCrackle();
+        },
         dispose() {
             disposed = true;
-            timers.forEach((id) => window.clearTimeout(id));
-            timers.clear();
+            hidden = false;
+            clearTimers();
             if (ctx) ctx.close().catch(() => {});
             ctx = null;
             started = false;
@@ -3519,6 +4722,319 @@ function createAmbience() {
 
 /** Kerangka panel overlay di dalam pengalaman 3D (di atas canvas,
     tetap di dalam elemen layar penuh bila sedang fullscreen). */
+// ================================================================
+// BacaDiRuang — transplantasi pembaca overlay jalur v6->v7.1.
+// Buku terbuka sebagai overlay DOM/CSS di atas ruangan: sampul
+// membuka beranimasi, halaman PDF asli dirender pdf.js per halaman
+// (malas, hanya sekitar halaman aktif), pindah halaman memakai
+// animasi lembar berbalik CSS 3D. Karena overlay, bentangan tidak
+// pernah beririsan geometri rak/dinding dari posisi berdiri mana
+// pun — mekanisme inilah yang kemarin aman, menggantikan pembaca
+// mesh 3D yang berulang kali menembus rak.
+// Adaptasi dari versi v7.1: mulai dari progres terakhir
+// (book.start_page), progres tersinkron endpoint reader lama,
+// pesan gagal + tombol Coba lagi, klik halaman kiri/kanan untuk
+// membalik, dan pratinjau tamu tanpa pdf_url (isi terkunci tidak
+// pernah dimuat).
+// ================================================================
+function BacaDiRuang({ book, guest, onClose, onProgress, onNavigate, loginUrl, detailUrl }) {
+    const [phase, setPhase] = useState('cover'); // cover -> open -> closing
+    const [spread, setSpread] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 820);
+    const [page, setPage] = useState(() => {
+        const start = Math.max(1, book.start_page || 1);
+        return start % 2 === 0 ? start - 1 : start;
+    });
+    const [total, setTotal] = useState(book.page_count || 0);
+    const [zoom, setZoom] = useState(1);
+    const [status, setStatus] = useState(book.pdf_url ? 'loading' : 'preview');
+    const [error, setError] = useState(null);
+    const [attempt, setAttempt] = useState(0);
+    const [flip, setFlip] = useState(null); // {dir, from, to}
+    const [images, setImages] = useState({});
+    const docRef = useRef(null);
+    const cacheRef = useRef(new Map());
+    const touchRef = useRef(null);
+    const step = spread ? 2 : 1;
+
+    useEffect(() => {
+        const onResize = () => setSpread(window.innerWidth >= 820);
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
+
+    // Mode bentangan: halaman kiri selalu ganjil.
+    useEffect(() => {
+        if (spread && page % 2 === 0) setPage(page - 1);
+    }, [spread, page]);
+
+    const renderPage = useCallback(async (n, z = zoom) => {
+        const doc = docRef.current;
+        if (!doc || n < 1 || n > doc.numPages) return null;
+        const key = `${n}@${z}`;
+        if (cacheRef.current.has(key)) return cacheRef.current.get(key);
+        const pdfPage = await doc.getPage(n);
+        const base = pdfPage.getViewport({ scale: 1 });
+        const targetW = (spread ? 560 : 640) * z;
+        const viewport = pdfPage.getViewport({ scale: targetW / base.width });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        await pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        const url = canvas.toDataURL('image/jpeg', 0.86);
+        cacheRef.current.set(key, url);
+        if (cacheRef.current.size > 14) {
+            cacheRef.current.delete(cacheRef.current.keys().next().value);
+        }
+        return url;
+    }, [spread, zoom]);
+
+    const ensurePages = useCallback(async (center, z = zoom) => {
+        const wanted = [center, center + 1, center - 1, center + 2].filter((n) => n >= 1);
+        const got = {};
+        for (const n of wanted) {
+            const url = await renderPage(n, z);
+            if (url) got[n] = url;
+        }
+        setImages((prev) => ({ ...prev, ...got }));
+    }, [renderPage, zoom]);
+
+    useEffect(() => {
+        const t = window.setTimeout(() => setPhase('open'), 650);
+        return () => window.clearTimeout(t);
+    }, []);
+
+    useEffect(() => {
+        if (!book.pdf_url) return undefined;
+        let cancelled = false;
+        setStatus('loading');
+        setError(null);
+        (async () => {
+            try {
+                const pdfjsLib = await import('pdfjs-dist');
+                const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+                pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default;
+                const doc = await pdfjsLib.getDocument(book.pdf_url).promise;
+                if (cancelled) { doc.destroy(); return; }
+                docRef.current = doc;
+                setTotal(doc.numPages);
+                setStatus('ready');
+                setPage((p) => {
+                    const clamped = Math.max(1, Math.min(p, doc.numPages));
+                    return spread && clamped % 2 === 0 ? Math.max(1, clamped - 1) : clamped;
+                });
+            } catch (e) {
+                if (!cancelled) {
+                    setStatus('error');
+                    setError('Gagal memuat isi — coba lagi, atau buka lewat halaman detail.');
+                }
+            }
+        })();
+        return () => {
+            cancelled = true;
+            if (docRef.current) docRef.current.destroy();
+            docRef.current = null;
+            cacheRef.current.clear();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [book.pdf_url, attempt]);
+
+    useEffect(() => {
+        if (status === 'ready') ensurePages(page, zoom);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [status, page, zoom]);
+
+    // Progres sinkron dengan halaman Reader (endpoint lama dipakai
+    // ulang oleh induk): simpan halaman terjauh yang terlihat.
+    useEffect(() => {
+        if (status === 'ready' && total > 0 && onProgress) {
+            onProgress(Math.min(page + step - 1, total), total);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [status, page, total]);
+
+    const goTo = useCallback((next, dir) => {
+        if (flip || status !== 'ready') return;
+        const clamped = Math.max(1, Math.min(next, total || 1));
+        if (clamped === page) return;
+        setFlip({ dir, from: page, to: clamped });
+        ensurePages(clamped);
+        window.setTimeout(() => {
+            setPage(clamped);
+            setFlip(null);
+        }, 620);
+    }, [flip, status, total, page, ensurePages]);
+
+    const next = useCallback(() => goTo(page + step, 'next'), [goTo, page, step]);
+    const prev = useCallback(() => goTo(page - step, 'prev'), [goTo, page, step]);
+    const close = useCallback(() => {
+        setPhase('closing');
+        window.setTimeout(onClose, 420);
+    }, [onClose]);
+
+    useEffect(() => {
+        const onKey = (e) => {
+            if (e.key === 'Escape' || e.key === 'q' || e.key === 'Q') close();
+            else if (e.key === 'ArrowRight' || e.key === 'PageDown') next();
+            else if (e.key === 'ArrowLeft' || e.key === 'PageUp') prev();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [close, next, prev]);
+
+    const pageImg = (n, label) => (
+        images[n]
+            ? <img src={images[n]} alt={label} className="h-full w-full object-contain" draggable={false} />
+            : (
+                <div className="flex h-full w-full items-center justify-center bg-[#f7f1e3] text-sm text-neutral-500">
+                    {status === 'loading' ? 'Memuat halaman…' : `Halaman ${n}`}
+                </div>
+            )
+    );
+
+    return (
+        <div
+            role="dialog"
+            aria-label={`Membaca ${book.title}`}
+            data-testid="baca-di-ruang"
+            className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:p-6"
+            onTouchStart={(e) => { touchRef.current = e.touches[0].clientX; }}
+            onTouchEnd={(e) => {
+                if (touchRef.current == null) return;
+                const dx = e.changedTouches[0].clientX - touchRef.current;
+                touchRef.current = null;
+                if (dx < -45) next();
+                else if (dx > 45) prev();
+            }}
+        >
+            <style>{`
+                @keyframes bdr-cover { from { transform: rotateY(0deg); } to { transform: rotateY(-158deg); } }
+                @keyframes bdr-flip-next { from { transform: rotateY(0deg); } to { transform: rotateY(-180deg); } }
+                @keyframes bdr-flip-prev { from { transform: rotateY(-180deg); } to { transform: rotateY(0deg); } }
+                @keyframes bdr-in { from { opacity: 0; transform: translateY(26px) scale(.94); } to { opacity: 1; transform: none; } }
+                .bdr-book { animation: bdr-in .45s ease both; perspective: 1600px; }
+                .bdr-cover-leaf { transform-origin: left center; transform-style: preserve-3d; backface-visibility: hidden; }
+                .bdr-cover-open { animation: bdr-cover .85s cubic-bezier(.4,.1,.3,1) both; }
+                .bdr-leaf { transform-origin: left center; transform-style: preserve-3d; backface-visibility: hidden; }
+                .bdr-leaf-next { animation: bdr-flip-next .62s cubic-bezier(.4,.1,.3,1) both; }
+                .bdr-leaf-prev { animation: bdr-flip-prev .62s cubic-bezier(.4,.1,.3,1) both; }
+            `}</style>
+
+            <div className="mb-3 flex w-full max-w-5xl items-center justify-between gap-3 text-white">
+                <div className="min-w-0">
+                    <p className="truncate font-bold">{book.title}</p>
+                    <p className="truncate text-xs text-white/70">{book.author || 'Penulis tidak diketahui'}</p>
+                </div>
+                <button type="button" onClick={close} className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-bold text-black transition hover:bg-red-600 hover:text-white">
+                    Tutup · kembali ke ruangan
+                </button>
+            </div>
+
+            <div
+                className="bdr-book relative flex min-h-0 w-full max-w-5xl flex-1 items-stretch justify-center"
+                style={{ maxHeight: '72vh', opacity: phase === 'closing' ? 0 : 1, transition: 'opacity .4s' }}
+            >
+                {status === 'preview' || status === 'error' ? (
+                    <div className="relative flex w-full max-w-3xl overflow-hidden rounded-r-xl rounded-l-sm bg-[#f7f1e3] shadow-2xl">
+                        <div className="relative hidden w-2/5 shrink-0 sm:block">
+                            {book.cover_url
+                                ? <img src={book.cover_url} alt={`Sampul ${book.title}`} className="h-full w-full object-cover" />
+                                : <div className="flex h-full items-center justify-center bg-red-700 p-6 text-center font-bold text-white">{book.title}</div>}
+                            <div className={`bdr-cover-leaf absolute inset-0 bg-gradient-to-r from-black/35 via-transparent to-transparent ${phase === 'open' ? 'bdr-cover-open' : ''}`} />
+                        </div>
+                        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-5 text-neutral-800 sm:p-7">
+                            <h3 className="text-xl font-extrabold">{book.title}</h3>
+                            <p className="text-sm text-neutral-500">{book.author || ''}{book.page_count ? ` · ${book.page_count} halaman` : ''}</p>
+                            {status === 'error' ? (
+                                <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{error}</p>
+                            ) : (
+                                <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                                    {guest
+                                        ? 'Pratinjau sampul — masuk untuk membaca isi lengkapnya langsung di Ruang 3D.'
+                                        : 'Berkas isi bacaan belum tersedia untuk judul ini.'}
+                                </p>
+                            )}
+                            <div className="mt-auto flex flex-wrap gap-2">
+                                {status === 'error' && (
+                                    <button type="button" onClick={() => setAttempt((a) => a + 1)} className="rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-700">
+                                        Coba lagi
+                                    </button>
+                                )}
+                                {guest && loginUrl && (
+                                    <button type="button" onClick={() => onNavigate(loginUrl)} className="rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-700">
+                                        Masuk untuk membaca
+                                    </button>
+                                )}
+                                {detailUrl && (
+                                    <button type="button" onClick={() => onNavigate(detailUrl)} className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-bold transition hover:bg-neutral-100">
+                                        Lihat detail
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="relative flex h-full w-full max-w-4xl justify-center" style={{ perspective: '1600px' }}>
+                        {/* sampul membuka */}
+                        {phase === 'cover' && (
+                            <div className="absolute inset-y-0 left-1/2 z-20 w-1/2 max-w-md -translate-x-1/2 sm:left-auto sm:right-1/2 sm:translate-x-0">
+                                <div className="bdr-cover-leaf bdr-cover-open h-full w-full overflow-hidden rounded-r-lg shadow-2xl">
+                                    {book.cover_url
+                                        ? <img src={book.cover_url} alt="" className="h-full w-full object-cover" />
+                                        : <div className="flex h-full items-center justify-center bg-red-700 p-6 text-center font-bold text-white">{book.title}</div>}
+                                </div>
+                            </div>
+                        )}
+                        <div className="relative flex h-full w-full overflow-hidden rounded-md bg-[#f7f1e3] shadow-2xl">
+                            {spread && (
+                                <div
+                                    className="relative h-full w-1/2 cursor-pointer border-r border-neutral-300/70"
+                                    onClick={prev}
+                                    title="Halaman sebelumnya"
+                                >
+                                    {pageImg(flip && flip.dir === 'prev' ? flip.to : page, `Halaman ${page}`)}
+                                </div>
+                            )}
+                            <div
+                                className={`relative h-full cursor-pointer ${spread ? 'w-1/2' : 'w-full'}`}
+                                onClick={next}
+                                title="Halaman berikutnya"
+                            >
+                                {pageImg(
+                                    flip ? (flip.dir === 'next' ? flip.to + (spread ? 1 : 0) : page + 1) : page + (spread ? 1 : 0),
+                                    `Halaman ${page + (spread ? 1 : 0)}`,
+                                )}
+                                {flip && (
+                                    <div className={`bdr-leaf absolute inset-0 z-10 bg-[#f7f1e3] shadow-xl ${flip.dir === 'next' ? 'bdr-leaf-next' : 'bdr-leaf-prev'}`}>
+                                        {pageImg(flip.dir === 'next' ? flip.from + (spread ? 1 : 0) : flip.to + (spread ? 1 : 0), 'Halaman berbalik')}
+                                    </div>
+                                )}
+                            </div>
+                            <div className="pointer-events-none absolute inset-y-0 left-1/2 w-8 -translate-x-1/2 bg-gradient-to-r from-transparent via-black/15 to-transparent" />
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {status === 'ready' && (
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-white">
+                    <button type="button" onClick={prev} disabled={page <= 1 || !!flip} className="rounded-full bg-white/15 px-4 py-2 text-sm font-bold backdrop-blur transition enabled:hover:bg-white/25 disabled:opacity-40">← Sebelumnya</button>
+                    <span className="rounded-full bg-black/50 px-3 py-2 text-sm" aria-live="polite">
+                        Halaman {page}{spread && page + 1 <= total ? `–${page + 1}` : ''} dari {total}
+                    </span>
+                    <button type="button" onClick={next} disabled={page + step > total || !!flip} className="rounded-full bg-red-600 px-4 py-2 text-sm font-bold transition enabled:hover:bg-red-700 disabled:opacity-40">Berikutnya →</button>
+                    <button type="button" aria-label="Perkecil" onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.2).toFixed(2)))} className="rounded-full bg-white/15 px-3 py-2 text-sm font-bold">−</button>
+                    <span className="text-xs">{Math.round(zoom * 100)}%</span>
+                    <button type="button" aria-label="Perbesar" onClick={() => setZoom((z) => Math.min(2, +(z + 0.2).toFixed(2)))} className="rounded-full bg-white/15 px-3 py-2 text-sm font-bold">+</button>
+                </div>
+            )}
+            {status === 'loading' && (
+                <p className="mt-3 rounded-full bg-black/50 px-4 py-2 text-sm text-white">Memuat halaman PDF…</p>
+            )}
+            <p className="mt-2 text-center text-xs text-white/60">Klik halaman / geser / tombol panah untuk pindah halaman · Esc untuk tutup</p>
+        </div>
+    );
+}
+
 function PanelShell({ title, sub, onClose, maxW = 'max-w-3xl', children }) {
     return (
         <div
@@ -3594,6 +5110,11 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
     // di form panel tidak ikut menggerakkan kamera.
     const uiRef = useRef({ panelOpen: false, loading: true });
     const [isTouch, setIsTouch] = useState(false);
+    // Buku yang sedang dibaca di overlay BacaDiRuang + status pointer-lock.
+    const [reading, setReading] = useState(null);
+    const readingRef = useRef(null);
+    const [pointerLocked, setPointerLocked] = useState(false);
+    const saveTimerRef = useRef(null);
     const joyBaseRef = useRef(null);
     const joyKnobRef = useRef(null);
     const joyPointerRef = useRef(null);
@@ -3622,7 +5143,7 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
     const debugRef = useRef(null);
     if (!debugRef.current) {
         const p = new URLSearchParams(window.location.search);
-        debugRef.current = { jam: p.get('jam'), cuaca: p.get('cuaca') };
+        debugRef.current = { jam: p.get('jam'), cuaca: p.get('cuaca'), grafis: p.get('grafis') };
     }
     const dataRef = useRef({ shelfBooks, featuredBooks, zineDisplay, articleDisplay, urls, debug: debugRef.current });
     dataRef.current = { shelfBooks, featuredBooks, zineDisplay, articleDisplay, urls, debug: debugRef.current };
@@ -3665,6 +5186,20 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
                         setProgress(100);
                         setReady(true);
                     },
+                    // Klik buku di ruangan -> overlay BacaDiRuang.
+                    // Admin tidak membaca: overlay tidak dibuka untuk
+                    // akun admin (pdf_url juga tidak dikirim server).
+                    onOpenBook: (book) => {
+                        if (auth.user?.role === 'admin') return;
+                        readingRef.current = book;
+                        setPanel(null);
+                        setReading(book);
+                    },
+                    onCloseBook: () => {
+                        readingRef.current = null;
+                        setReading(null);
+                    },
+                    onPointerLock: (locked) => setPointerLocked(locked),
                     onOpenCatalog: () => setPanel('catalog'),
                     onOpenZines: () => setPanel('zines'),
                     onOpenArticles: () => setPanel('articles'),
@@ -3709,9 +5244,29 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
     // Sinkronkan status UI untuk guard gerakan 3D; panel yang terbuka
     // juga langsung menghentikan joystick yang sedang ditahan.
     useEffect(() => {
-        uiRef.current = { panelOpen: panel !== null, loading: overlay !== 'gone' };
-        if (panel !== null && roomRef.current) roomRef.current.setJoystick(0, 0);
-    }, [panel, overlay]);
+        uiRef.current = { panelOpen: panel !== null || reading !== null, loading: overlay !== 'gone' };
+        if (roomRef.current) {
+            if (panel !== null || reading !== null) {
+                roomRef.current.setJoystick(0, 0);
+                // Panel & overlay baca butuh kursor terlihat: tahan
+                // + lepas pointer lock di mesin. Penahan sinkron di
+                // mesin (beginUiOpen saat klik pembuka) yang menutup
+                // balapan grant async; effect ini pengaman kedua.
+                if (roomRef.current.setUiOpen) roomRef.current.setUiOpen(true);
+                else if (roomRef.current.releasePointerLock) roomRef.current.releasePointerLock();
+            } else if (roomRef.current.setUiOpen) {
+                // Semua panel/overlay tertutup: bersihkan penahan,
+                // klik canvas berikutnya mengunci mouse lagi.
+                roomRef.current.setUiOpen(false);
+            }
+        }
+    }, [panel, overlay, reading]);
+    // Fullscreen desktop = pointer lock mouse-look; keluar = lepas.
+    useEffect(() => {
+        if (roomRef.current && roomRef.current.setFullscreen) {
+            roomRef.current.setFullscreen(immersive);
+        }
+    }, [immersive]);
 
     // Deteksi perangkat sentuh untuk joystick virtual & teks petunjuk.
     useEffect(() => {
@@ -3788,7 +5343,12 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
             pr.x = s.x;
             pr.z = s.z;
             pr.init = true;
-            if (a) a.setRain(!!s.raining);
+            if (a) {
+                // Di dalam gedung desis hujan jauh lebih pelan;
+                // transisi halus di sekitar ambang pintu (z 4.7..5.8).
+                const outF = Math.max(0, Math.min(1, (s.z - 4.7) / 1.1));
+                a.setRain(!!s.raining, 0.22 + 0.78 * outF);
+            }
             setYardUi((prev) => {
                 const next = {
                     inYard: !!s.inYard,
@@ -3901,11 +5461,12 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
             const tag = (target && target.tagName) || '';
             const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!(target && target.isContentEditable);
             if (e.key === 'Escape') {
+                if (readingRef.current) return; // overlay baca menangani Esc sendiri
                 if (panel) { setPanel(null); return; }
                 if (pseudoFs) exitFullscreen();
                 return;
             }
-            if ((e.key === 'f' || e.key === 'F') && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !failed) {
+            if ((e.key === 'f' || e.key === 'F') && !typing && !readingRef.current && !e.ctrlKey && !e.metaKey && !e.altKey && !failed) {
                 e.preventDefault();
                 toggleFullscreen();
             }
@@ -3935,14 +5496,52 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
         exitFullscreen();
         router.visit(url);
     };
-    const selectFromCatalog = (slug) => goTo(urls.book(slug));
+    const openBook3D = (book) => {
+        if (!book) return;
+        // Admin tidak membaca: overlay baca tidak dibuka (klik dari
+        // panel katalog/zine/artikel maupun rekomendasi pustakawan).
+        if (auth.user?.role === 'admin') return;
+        setPanel(null);
+        if (roomRef.current && roomRef.current.openBook) roomRef.current.openBook(book);
+        else goTo(urls.book(book.slug)); // ruangan belum siap: jangan diam
+    };
+    // Tutup overlay baca lewat mesin 3D agar fase pembaca ikut
+    // kembali idle (gerakan/look aktif lagi).
+    const closeReading = () => {
+        if (roomRef.current && roomRef.current.closeBook) roomRef.current.closeBook();
+        else { readingRef.current = null; setReading(null); }
+    };
+    // Progres overlay baca -> endpoint progres reader yang sudah ada
+    // (debounce), sinkron dengan halaman Reader.
+    const saveReadingProgress = (book, currentPage, totalPages) => {
+        if (roomRef.current && roomRef.current.syncReadingPage) {
+            roomRef.current.syncReadingPage(currentPage, totalPages);
+        }
+        if (!auth.user || !book || !book.id || !book.pdf_url) return;
+        if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = window.setTimeout(() => {
+            router.post(route('books.progress', book.id),
+                { current_page: currentPage, total_pages: totalPages },
+                { preserveScroll: true, preserveState: true });
+        }, 500);
+    };
+    const selectFromCatalog = (slug) => {
+        const book = allBooks.find((b) => b.slug === slug)
+            || zines.find((b) => b.slug === slug)
+            || articles.find((b) => b.slug === slug);
+        if (book) openBook3D(book);
+        else goTo(urls.book(slug));
+    };
 
+    // Panel Rak Buku HANYA buku (type=book) — zine & artikel punya
+    // panelnya sendiri di ruangannya, tidak dicampur di sini.
+    const onlyBooks = allBooks.filter((b) => !b.type || b.type === 'book');
     const catalogList = catalogQuery.trim()
-        ? allBooks.filter((b) => {
+        ? onlyBooks.filter((b) => {
             const q = catalogQuery.trim().toLowerCase();
             return b.title.toLowerCase().includes(q) || (b.author || '').toLowerCase().includes(q);
         })
-        : allBooks;
+        : onlyBooks;
 
     // Panel Ruang Zine: zine dikelompokkan per tema (kategori),
     // urutan kelompok mengikuti kemunculan pertama di daftar.
@@ -4035,7 +5634,7 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
             ) : (
                 <div className="flex gap-3 overflow-x-auto pb-1">
                     {items.map((b) => (
-                        <button key={b.slug} type="button" onClick={() => goTo(urls.book(b.slug))} className="group w-[86px] shrink-0 text-left">
+                        <button key={b.slug} type="button" onClick={() => openBook3D(b)} className="group w-[86px] shrink-0 text-left">
                             <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-lg bg-gradient-to-br from-primary to-primary-dark shadow">
                                 {b.cover_url ? (
                                     <img src={b.cover_url} alt={b.title} loading="lazy" className="h-full w-full object-cover" />
@@ -4178,7 +5777,7 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
                         >
                             {isTouch
                                 ? 'Joystick untuk berjalan · Seret untuk melihat · Keluar lewat gerbang KELUAR di halaman'
-                                : 'WASD/panah untuk berjalan · Seret untuk melihat · R = posisi awal · Keluar lewat gerbang KELUAR di halaman'}
+                                : 'WASD/panah untuk berjalan · Mouse untuk melihat · Klik untuk berinteraksi · R = posisi awal · Keluar lewat gerbang KELUAR'}
                         </div>
                         {(yardUi.inYard || yardUi.ballHeld) && overlay === 'gone' && !panel && (
                             <div className="absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-black/65 px-4 py-2 text-sm font-semibold text-white shadow-lg backdrop-blur">
@@ -4206,10 +5805,33 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
                             className="pointer-events-none absolute inset-0 z-40 bg-[#FFF8EC] opacity-0"
                         />
 
+                        {pointerLocked && !panel && (
+                            <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2">
+                                <div className="h-1.5 w-1.5 rounded-full bg-white/85 shadow-[0_0_6px_rgba(0,0,0,0.8)] ring-1 ring-black/30" />
+                            </div>
+                        )}
+                        {immersive && !isTouch && !pointerLocked && !panel && !reading && overlay === 'gone' && (
+                            <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2 rounded-full bg-black/65 px-4 py-2 text-sm font-semibold text-white shadow-lg backdrop-blur">
+                                Klik ruangan untuk mengunci mouse (mouse-look)
+                            </div>
+                        )}
+                        {reading && (
+                            <BacaDiRuang
+                                key={reading.slug}
+                                book={reading}
+                                guest={!auth.user}
+                                onClose={closeReading}
+                                onProgress={(page, total) => saveReadingProgress(reading, page, total)}
+                                onNavigate={goTo}
+                                loginUrl={route('login')}
+                                detailUrl={route('books.show', reading.slug)}
+                            />
+                        )}
+
                         {panel === 'catalog' && (
                             <PanelShell
                                 title={<>Katalog <span className="text-primary">Buku</span></>}
-                                sub={`${allBooks.length} buku — ketuk bukunya untuk langsung membaca`}
+                                sub={`${onlyBooks.length} buku — ketuk bukunya untuk langsung membaca`}
                                 onClose={closePanel}
                             >
                                 <div className="border-b border-white/10 px-4 py-3 sm:px-5">
@@ -4238,8 +5860,8 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
                                                             <span className="flex h-full w-full items-center justify-center p-2 text-center text-[11px] font-bold leading-snug text-white">{book.title}</span>
                                                         )}
                                                     </span>
-                                                    <span className="mt-1.5 line-clamp-2 block text-xs font-semibold leading-snug group-hover:text-primary">{book.title}</span>
-                                                    <span className="line-clamp-1 block text-[11px] text-white/55">{book.author}</span>
+                                                    <span className="mt-1.5 line-clamp-2 block h-8 text-xs font-semibold leading-4 group-hover:text-primary">{book.title}</span>
+                                                    <span className="line-clamp-1 block h-4 text-[11px] leading-4 text-white/55">{book.author}</span>
                                                 </button>
                                             ))}
                                         </div>
@@ -4461,7 +6083,7 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
                                             <div className="mt-5 flex flex-wrap gap-2">
                                                 <button
                                                     type="button"
-                                                    onClick={() => goTo(urls.book(reco.slug))}
+                                                    onClick={() => openBook3D(reco)}
                                                     className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-bold text-white transition hover:bg-primary-dark"
                                                 >
                                                     <BookOpen size={16} /> Buka
@@ -4520,8 +6142,8 @@ export default function Index({ shelfBooks = [], featuredBooks = [], allBooks = 
                                                                     <span className="flex h-full w-full items-center justify-center p-2 text-center text-[11px] font-bold leading-snug text-white">{z.title}</span>
                                                                 )}
                                                             </span>
-                                                            <span className="mt-1.5 line-clamp-2 block text-xs font-semibold leading-snug group-hover:text-primary">{z.title}</span>
-                                                            <span className="line-clamp-1 block text-[11px] text-white/55">{z.author}</span>
+                                                            <span className="mt-1.5 line-clamp-2 block h-8 text-xs font-semibold leading-4 group-hover:text-primary">{z.title}</span>
+                                                            <span className="line-clamp-1 block h-4 text-[11px] leading-4 text-white/55">{z.author}</span>
                                                         </button>
                                                     ))}
                                                 </div>

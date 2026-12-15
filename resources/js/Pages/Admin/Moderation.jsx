@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 
 function ModerationList({ title, items, routeName }) {
@@ -26,6 +26,7 @@ function ModerationList({ title, items, routeName }) {
 }
 
 export default function Moderation({ comments, reviews, stats }) {
+    const { adminPanelUrl } = usePage().props;
     const activity = stats.readingActivity || [];
     const maxActivity = activity.reduce((max, a) => Math.max(max, a.total), 0);
 
@@ -34,7 +35,7 @@ export default function Moderation({ comments, reviews, stats }) {
             <Head title="Moderasi" />
             <div className="mx-auto max-w-6xl px-4 py-10">
                 <h1 className="text-3xl font-extrabold">Moderasi Komentar dan Ulasan</h1>
-                <p className="mt-1 text-muted dark:text-darkmuted">CRUD lengkap buku, kategori, penulis, dan pengguna tersedia di dashboard Filament: <a href="/admin" className="font-semibold text-primary">/admin</a></p>
+                <p className="mt-1 text-muted dark:text-darkmuted">CRUD lengkap buku, kategori, penulis, dan pengguna tersedia di <a href={adminPanelUrl} className="font-semibold text-primary">dashboard Filament</a>.</p>
                 <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
                     {[['Total Buku', stats.books], ['Total Pengguna', stats.users], ['Total Dilihat', stats.readers], ['Buku Terpopuler', stats.popularBooks?.[0]?.title || '-']].map(([label, value]) => (
                         <div key={label} className="card p-5">

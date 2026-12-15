@@ -16,6 +16,28 @@ class HomeController extends Controller
     {
         $user = $request->user();
 
+        $stats = [
+            'books' => Book::published()->count(),
+            'authors' => Author::count(),
+            'users' => User::count(),
+            'readers' => (int) Book::sum('reader_count'),
+        ];
+
+        // Beranda admin adalah dasbor pengelolaan ringkas, bukan
+        // etalase pembaca. Data buku tidak perlu dikirim ke admin.
+        if ($user?->isAdmin()) {
+            return Inertia::render('Home', [
+                'latestBooks' => [],
+                'latestArticles' => [],
+                'latestZines' => [],
+                'popularBooks' => [],
+                'featuredBooks' => [],
+                'recommendations' => [],
+                'categories' => [],
+                'stats' => $stats,
+            ]);
+        }
+
         $recommendations = Book::published()->with(['author', 'categories'])->withAvg('ratings', 'score')
             ->when($user, function ($query) use ($user) {
                 $categoryIds = $user->readingHistories()->with('book.categories')
@@ -44,12 +66,7 @@ class HomeController extends Controller
             'featuredBooks' => Book::published()->with(['author', 'categories'])->withAvg('ratings', 'score')->where('is_featured', true)->limit(4)->get(),
             'recommendations' => $recommendations,
             'categories' => Category::withCount(['books' => fn ($q) => $q->where('status', 'published')])->orderByDesc('books_count')->orderBy('name')->get(),
-            'stats' => [
-                'books' => Book::published()->count(),
-                'authors' => Author::count(),
-                'users' => User::count(),
-                'readers' => (int) Book::sum('reader_count'),
-            ],
+            'stats' => $stats,
         ]);
     }
 }

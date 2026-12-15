@@ -9,6 +9,12 @@ const STATUS = {
     draft: { label: 'Draft', cls: 'bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300' },
 };
 
+const TYPES = {
+    book: { label: 'Buku', cls: 'bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300' },
+    article: { label: 'Artikel', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300' },
+    zine: { label: 'Zine', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' },
+};
+
 export default function MyWorks({ works }) {
     return (
         <AppLayout>
@@ -43,6 +49,7 @@ export default function MyWorks({ works }) {
                                             ) : (
                                                 <span className="font-bold">{w.title}</span>
                                             )}
+                                            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${(TYPES[w.type] || TYPES.book).cls}`}>{(TYPES[w.type] || TYPES.book).label}</span>
                                             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>{st.label}</span>
                                         </div>
                                         <p className="mt-1 text-sm text-muted dark:text-darkmuted">

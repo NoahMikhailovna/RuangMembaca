@@ -11,16 +11,34 @@ class MuseumController extends Controller
 {
     public function index(Request $request): Response
     {
+        // Buku 3D yang bisa dibaca di Ruang 3D: pdf_url HANYA untuk
+        // pengguna login (tamu hanya pratinjau sampul + ajakan login;
+        // admin juga tidak menerima pdf_url karena akun admin terpisah
+        // untuk pengelolaan, bukan membaca), plus halaman awal dari
+        // progres reader yang sudah ada agar lanjut membaca.
+        $authUser = $request->user()?->isAdmin() ? null : $request->user();
+        $progressMap = $authUser
+            ? $authUser->readingProgress()->pluck('current_page', 'book_id')
+            : collect();
         $format = fn (Book $book) => [
+            'id' => $book->id,
             'title' => $book->title,
             'slug' => $book->slug,
             'author' => $book->author?->name,
             'cover_url' => $this->coverUrl($book->cover_path),
+            'type' => $book->type,
+            'page_count' => $book->page_count,
+            'pdf_url' => $authUser && $book->pdf_path ? route('books.pdf', $book) : null,
+            'start_page' => $authUser ? (int) ($progressMap[$book->id] ?? 1) : 1,
         ];
 
         // Dinding Pilihan dulu, supaya rak bisa menghindarinya dan tidak
         // ada judul yang tampil dua kali di ruangan yang sama.
+        // Unggulan & rak aula KHUSUS buku (type=book): artikel dan
+        // zine punya ruangannya sendiri, tidak ikut terpajang di
+        // Rak Buku (termasuk lewat pengisi rak dari unggulan).
         $featured = Book::published()->with('author')
+            ->where('type', 'book')
             ->where('is_featured', true)
             ->orderByDesc('reader_count')
             ->limit(5)
@@ -29,6 +47,7 @@ class MuseumController extends Controller
         if ($featured->count() < 3) {
             $featured = $featured->concat(
                 Book::published()->with('author')
+                    ->where('type', 'book')
                     ->whereNotIn('id', $featured->pluck('id'))
                     ->orderByDesc('reader_count')
                     ->limit(5 - $featured->count())
@@ -43,7 +62,10 @@ class MuseumController extends Controller
         // sama terus. Kunjungan berikutnya besar kemungkinan menampilkan
         // buku lain, jadi lama-lama semua buku pernah kepajang di ruangan.
         // Buku yang tidak tampil di rak tetap bisa dicari lewat katalog.
+        // KHUSUS type=book — dulu tanpa saringan jenis, artikel/zine
+        // ikut terpajang face-out di antara punggung buku rak aula.
         $shelfBooks = Book::published()->with('author')
+            ->where('type', 'book')
             ->whereNotIn('id', $featured->pluck('id'))
             ->inRandomOrder()
             ->limit(24)
@@ -133,7 +155,7 @@ class MuseumController extends Controller
         // Panel Meja Penulis di dalam Ruang 3D: status penulis & pengajuan
         // terakhir user (null untuk tamu — panel menampilkan ajakan masuk).
         $authorPanel = null;
-        if ($user) {
+        if ($user && ! $user->isAdmin()) {
             $application = $user->authorApplication;
             $authorPanel = [
                 'is_author' => $user->isAuthor(),
@@ -150,7 +172,7 @@ class MuseumController extends Controller
         // (bookmark, favorit, riwayat bacaan) — untuk tamu dikirim null
         // supaya tidak ada data pribadi yang bocor ke pengunjung.
         $myShelf = null;
-        if ($user) {
+        if ($user && ! $user->isAdmin()) {
             $myShelf = [
                 'bookmarks' => $user->bookmarks()->with('book.author')
                     ->whereHas('book')

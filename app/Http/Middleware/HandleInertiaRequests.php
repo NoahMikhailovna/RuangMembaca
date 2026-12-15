@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -29,6 +30,14 @@ class HandleInertiaRequests extends Middleware
                     'pen_name' => $request->user()->penName(),
                 ] : null,
             ],
+            // URL panel hanya boleh diketahui admin yang sedang login.
+            // Tamu dan pengguna biasa selalu menerima null, sehingga
+            // slug rahasia tidak muncul di payload halaman mereka.
+            // Nilai langsung (bukan closure lazy) agar selalu ada di
+            // payload halaman pertama maupun navigasi Inertia.
+            'adminPanelUrl' => $request->user()?->isAdmin()
+                ? Filament::getPanel('admin')->getUrl()
+                : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

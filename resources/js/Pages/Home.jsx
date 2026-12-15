@@ -1,7 +1,7 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { BookOpen, Search, TrendingUp, Users } from 'lucide-react';
+import { BookOpen, Eye, Keyboard, LayoutDashboard, MessageSquareWarning, PenLine, Search, ShieldCheck, TrendingUp, Users } from 'lucide-react';
 import AppLayout from '../Layouts/AppLayout';
 import BookCard from '../Components/BookCard';
 
@@ -17,12 +17,78 @@ function Section({ title, books }) {
     );
 }
 
+function AdminDashboard({ stats, adminPanelUrl, userName }) {
+    const cards = [
+        { label: 'Koleksi Terbit', value: stats.books, icon: BookOpen },
+        { label: 'Pengguna', value: stats.users, icon: Users },
+        { label: 'Penulis', value: stats.authors, icon: PenLine },
+        { label: 'Total Dilihat', value: stats.readers, icon: Eye },
+    ];
+
+    return (
+        <AppLayout>
+            <Head title="Dasbor Admin" />
+            <section className="mx-auto max-w-7xl px-4 py-10 sm:py-14">
+                <div className="overflow-hidden rounded-[2rem] bg-black text-white shadow-2xl shadow-red-950/20">
+                    <div className="border-b border-red-900/70 px-6 py-8 sm:px-10">
+                        <span className="inline-flex items-center gap-2 rounded-full bg-primary px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.18em] text-white">
+                            <ShieldCheck size={14} /> Mode Admin
+                        </span>
+                        <h1 className="mt-5 text-3xl font-extrabold sm:text-5xl">Dasbor Admin</h1>
+                        <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-300 sm:text-base">
+                            Selamat datang, {userName}. Akun ini khusus untuk pengelolaan Ruang Membaca dan terpisah dari akun pembaca.
+                        </p>
+                    </div>
+
+                    <div className="grid gap-4 px-6 py-6 sm:grid-cols-2 sm:px-10 lg:grid-cols-4">
+                        {cards.map(({ label, value, icon: Icon }) => (
+                            <div key={label} className="rounded-2xl border border-white/10 bg-white/[0.06] p-5">
+                                <Icon className="text-red-400" size={24} />
+                                <p className="mt-4 text-3xl font-extrabold">{Number(value || 0).toLocaleString('id-ID')}</p>
+                                <p className="mt-1 text-sm text-gray-400">{label}</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="grid gap-4 px-6 pb-8 sm:px-10 md:grid-cols-2">
+                        {adminPanelUrl && (
+                            <a href={adminPanelUrl} className="group rounded-2xl bg-primary p-6 text-white transition hover:bg-primary-dark">
+                                <LayoutDashboard size={30} />
+                                <span className="mt-4 block text-xl font-extrabold">Buka Panel Admin</span>
+                                <span className="mt-1 block text-sm text-red-100">Kelola koleksi, kategori, penulis, dan pengguna.</span>
+                            </a>
+                        )}
+                        <Link href={route('admin.moderation')} className="group rounded-2xl border border-red-900 bg-red-950/40 p-6 text-white transition hover:border-primary hover:bg-red-950/70">
+                            <MessageSquareWarning className="text-red-400" size={30} />
+                            <span className="mt-4 block text-xl font-extrabold">Moderasi</span>
+                            <span className="mt-1 block text-sm text-gray-300">Tinjau komentar dan ulasan pembaca.</span>
+                        </Link>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 border-t border-white/10 px-6 py-5 text-sm text-gray-300 sm:px-10">
+                        <Keyboard className="text-red-400" size={20} />
+                        <span>Shortcut panel admin:</span>
+                        <kbd className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 font-sans font-bold text-white">Alt</kbd>
+                        <span>+</span>
+                        <kbd className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 font-sans font-bold text-white">M</kbd>
+                    </div>
+                </div>
+            </section>
+        </AppLayout>
+    );
+}
+
 export default function Home({ latestBooks, latestArticles, latestZines, popularBooks, featuredBooks, recommendations, stats }) {
+    const { auth, adminPanelUrl } = usePage().props;
     const [search, setSearch] = useState('');
     const submit = (e) => {
         e.preventDefault();
         router.get(route('catalog.index'), { search }, { preserveState: false });
     };
+
+    if (auth.user?.role === 'admin') {
+        return <AdminDashboard stats={stats} adminPanelUrl={adminPanelUrl} userName={auth.user.name} />;
+    }
 
     return (
         <AppLayout>

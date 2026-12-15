@@ -6,6 +6,11 @@ import DarkModeToggle from '../Components/DarkModeToggle';
 
 export default function AppLayout({ children }) {
     const { auth, unreadNotifications, recentNotifications, flash } = usePage().props;
+    // Akun admin terpisah untuk pengelolaan: menu fitur pengguna
+    // (favorit, wishlist, bookmark, riwayat, jadi penulis, dll.)
+    // tidak ditampilkan untuk admin.
+    const isAdmin = auth.user?.role === 'admin';
+    const isUser = !!auth.user && !isAdmin;
     const [open, setOpen] = useState(false);
     // Panel dropdown notifikasi: dirender lewat portal (fixed) supaya
     // tidak terpotong overflow-hidden pada klaster navbar — termasuk
@@ -124,11 +129,13 @@ export default function AppLayout({ children }) {
         }
     }, [flash]);
 
-    const nav = [
-        ['Beranda', 'home'],
-        ['Katalog', 'catalog.index'],
-        ['Ruang 3D', 'museum.index'],
-    ];
+    const nav = isAdmin
+        ? [['Beranda', 'home']]
+        : [
+            ['Beranda', 'home'],
+            ['Katalog', 'catalog.index'],
+            ['Ruang 3D', 'museum.index'],
+        ];
 
     const logoClass = 'flex shrink-0 items-center gap-2 font-extrabold text-lg transition-all duration-300 sm:text-xl';
     const logoInner = (
@@ -139,9 +146,14 @@ export default function AppLayout({ children }) {
     );
 
     return (
-        <div className="min-h-screen bg-white pt-3 text-black transition-colors dark:bg-ink-bg dark:text-white sm:pt-4">
+        <div className={`min-h-screen pt-3 transition-colors sm:pt-4 ${isAdmin ? 'bg-neutral-100 text-black dark:bg-black dark:text-white' : 'bg-white text-black dark:bg-ink-bg dark:text-white'}`}>
             <header className="sticky top-3 z-40 px-3 sm:top-4 sm:px-4">
-                <div className={`relative mx-auto border border-line/70 bg-white/80 shadow-lg shadow-black/5 backdrop-blur-xl transition-all duration-500 ease-in-out dark:border-ink-border/70 dark:bg-ink-bg/80 ${open && !mini ? 'rounded-[1.75rem]' : 'rounded-full'} ${mini ? 'max-w-[15rem] shadow-xl shadow-black/10 dark:shadow-black/40' : 'max-w-7xl'}`}>
+                <div className={`relative mx-auto border shadow-lg backdrop-blur-xl transition-all duration-500 ease-in-out ${isAdmin ? 'border-red-900/80 bg-black/95 text-white shadow-red-950/30' : 'border-line/70 bg-white/80 shadow-black/5 dark:border-ink-border/70 dark:bg-ink-bg/80'} ${open && !mini ? 'rounded-[1.75rem]' : 'rounded-full'} ${mini ? 'max-w-[15rem] shadow-xl shadow-black/10 dark:shadow-black/40' : 'max-w-7xl'}`}>
+                {isAdmin && (
+                    <span className="absolute -top-2.5 left-6 z-10 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-white shadow-md shadow-red-950/40">
+                        Mode Admin
+                    </span>
+                )}
                 <div className={`flex items-center transition-all duration-500 ease-in-out ${mini ? 'justify-center gap-0 px-3 py-2' : 'justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-5'}`}>
                     {mini ? (
                         <button type="button" onClick={expandFromMini} title="Buka menu navigasi" aria-label="Buka menu navigasi" aria-expanded="false" className={`${logoClass} cursor-pointer hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary`}>
@@ -160,7 +172,7 @@ export default function AppLayout({ children }) {
                         {nav.map(([label, name]) => (
                             <Link key={name} href={route(name)} className="font-medium transition hover:text-primary">{label}</Link>
                         ))}
-                        {auth.user && (
+                        {isUser && (
                             <>
                                 <Link href={route('favorites.index')} className="font-medium transition hover:text-primary">Favorit</Link>
                                 <Link href={route('wishlist.index')} className="font-medium transition hover:text-primary">Wishlist</Link>
@@ -174,13 +186,12 @@ export default function AppLayout({ children }) {
                                 ) : (
                                     <Link href={route('author.apply')} className="font-medium transition hover:text-primary">Jadi Penulis</Link>
                                 )}
-                                {auth.user.role === 'admin' && <Link href={route('admin.moderation')} className="font-medium transition hover:text-primary">Moderasi</Link>}
-                                {auth.user.role === 'admin' && <a href="/admin" className="font-medium text-primary">Admin</a>}
                             </>
                         )}
+                        {isAdmin && <Link href={route('admin.moderation')} className="font-bold text-red-400 transition hover:text-red-300">Moderasi</Link>}
                     </nav>
                     <div className={`flex items-center gap-1 overflow-hidden transition-all duration-300 ${mini ? 'pointer-events-none max-w-0 opacity-0' : 'max-w-[80rem] opacity-100'}`}>
-                        <DarkModeToggle />
+                        {!isAdmin && <DarkModeToggle />}
                         {auth.user ? (
                             <>
                                 <button ref={bellRef} type="button" onClick={() => openNotifFrom(bellRef.current)} className="relative rounded-full p-2 transition hover:text-primary" aria-label="Notifikasi" aria-expanded={notifOpen}>
@@ -191,7 +202,7 @@ export default function AppLayout({ children }) {
                                     {auth.user.avatar ? <img src={auth.user.avatar.startsWith('http') ? auth.user.avatar : `/storage/${auth.user.avatar}`} alt={auth.user.name} className="h-9 w-9 rounded-full object-cover" /> : <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-extrabold uppercase text-white">{auth.user.name.charAt(0)}</span>}
                                 </Link>
                                 <Link href={route('profile.edit')} className="hidden max-w-[10rem] truncate font-semibold transition hover:text-primary sm:block">{auth.user.name}</Link>
-                                <Link href={route('logout')} method="post" as="button" className="btn-secondary !px-3 !py-1.5 text-sm max-sm:hidden">Keluar</Link>
+                                <Link href={route('logout')} method="post" as="button" className={`${isAdmin ? 'inline-flex items-center justify-center rounded-xl border border-red-800 bg-red-950/60 px-3 py-1.5 text-sm font-semibold text-red-100 transition hover:border-primary hover:bg-primary hover:text-white active:scale-95' : 'btn-secondary !px-3 !py-1.5 text-sm'} max-sm:hidden`}>Keluar</Link>
                             </>
                         ) : (
                             <>
@@ -203,19 +214,20 @@ export default function AppLayout({ children }) {
                     </div>
                 </div>
                 {open && !mini && (
-                    <nav className="border-t border-line/60 px-5 py-3 md:hidden dark:border-ink-border/60">
+                    <nav className={`border-t px-5 py-3 md:hidden ${isAdmin ? 'border-red-900/70' : 'border-line/60 dark:border-ink-border/60'}`}>
                         {nav.map(([label, name]) => (
                             <Link key={name} href={route(name)} className="block py-2 font-medium" onClick={() => setOpen(false)}>{label}</Link>
                         ))}
-                        {auth.user && <Link href={route('bookmarks.index')} className="block py-2 font-medium">Bookmark</Link>}
-                        {auth.user && <Link href={route('notes.index')} className="block py-2 font-medium">Catatan</Link>}
-                        {auth.user && <Link href={route('favorites.index')} className="block py-2 font-medium">Favorit</Link>}
-                        {auth.user && <Link href={route('wishlist.index')} className="block py-2 font-medium">Wishlist</Link>}
-                        {auth.user && <Link href={route('history.index')} className="block py-2 font-medium">Riwayat</Link>}
-                        {auth.user && auth.user.is_author && <Link href={route('author.upload')} className="block py-2 font-medium">Upload Karya</Link>}
-                        {auth.user && auth.user.is_author && <Link href={route('author.works')} className="block py-2 font-medium">Karya Saya</Link>}
-                        {auth.user && !auth.user.is_author && <Link href={route('author.apply')} className="block py-2 font-medium">Jadi Penulis</Link>}
-                        {auth.user && <Link href={route('profile.edit')} className="block py-2 font-medium">Profil</Link>}
+                        {isAdmin && <Link href={route('admin.moderation')} className="block py-2 font-bold text-red-400">Moderasi</Link>}
+                        {isUser && <Link href={route('bookmarks.index')} className="block py-2 font-medium">Bookmark</Link>}
+                        {isUser && <Link href={route('notes.index')} className="block py-2 font-medium">Catatan</Link>}
+                        {isUser && <Link href={route('favorites.index')} className="block py-2 font-medium">Favorit</Link>}
+                        {isUser && <Link href={route('wishlist.index')} className="block py-2 font-medium">Wishlist</Link>}
+                        {isUser && <Link href={route('history.index')} className="block py-2 font-medium">Riwayat</Link>}
+                        {isUser && auth.user.is_author && <Link href={route('author.upload')} className="block py-2 font-medium">Upload Karya</Link>}
+                        {isUser && auth.user.is_author && <Link href={route('author.works')} className="block py-2 font-medium">Karya Saya</Link>}
+                        {isUser && !auth.user.is_author && <Link href={route('author.apply')} className="block py-2 font-medium">Jadi Penulis</Link>}
+                        {auth.user && <Link href={route('profile.edit')} className="block py-2 font-medium">{isAdmin ? 'Profil Admin' : 'Profil'}</Link>}
                         {auth.user && <Link href={route('logout')} method="post" as="button" className="block py-2 text-left font-semibold text-primary" onClick={() => setOpen(false)}>Keluar</Link>}
                         {!auth.user && <Link href={route('login')} className="block py-2 font-medium">Masuk</Link>}
                         {!auth.user && <Link href={route('register')} className="block py-2 font-medium">Daftar</Link>}
@@ -233,21 +245,31 @@ export default function AppLayout({ children }) {
                 <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 md:grid-cols-3">
                     <div>
                         <p className="text-lg font-extrabold">Ruang<span className="text-primary">Membaca</span></p>
-                        <p className="mt-2 text-sm text-gray-400">Perpustakaan digital modern: baca online, simpan favorit, dan diskusi seputar buku.</p>
+                        <p className="mt-2 text-sm text-gray-400">{isAdmin ? 'Mode pengelolaan Ruang Membaca. Akun admin terpisah dari akun pembaca.' : 'Perpustakaan digital modern: baca online, simpan favorit, dan diskusi seputar buku.'}</p>
+                        {isAdmin && <span className="mt-3 inline-flex rounded-full bg-primary px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-white">Mode Admin</span>}
                     </div>
                     <div>
-                        <p className="font-bold">Jelajahi</p>
-                        <Link href={route('catalog.index')} className="mt-2 block text-sm text-gray-400 transition hover:text-primary">Katalog Buku</Link>
-                        <Link href={route('favorites.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Favorit</Link>
-                        <Link href={route('wishlist.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Wishlist</Link>
+                        <p className="font-bold">{isAdmin ? 'Pengelolaan' : 'Jelajahi'}</p>
+                        {isAdmin ? (
+                            <>
+                                <Link href={route('home')} className="mt-2 block text-sm text-gray-400 transition hover:text-primary">Dasbor Admin</Link>
+                                <Link href={route('admin.moderation')} className="mt-1 block text-sm font-semibold text-red-400 transition hover:text-red-300">Moderasi</Link>
+                            </>
+                        ) : (
+                            <>
+                                <Link href={route('catalog.index')} className="mt-2 block text-sm text-gray-400 transition hover:text-primary">Katalog Buku</Link>
+                                <Link href={route('favorites.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Favorit</Link>
+                                <Link href={route('wishlist.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Wishlist</Link>
+                            </>
+                        )}
                     </div>
                     <div>
                         <p className="font-bold">Akun</p>
-                        <Link href={route('profile.edit')} className="mt-2 block text-sm text-gray-400 transition hover:text-primary">Profil</Link>
+                        <Link href={route('profile.edit')} className="mt-2 block text-sm text-gray-400 transition hover:text-primary">{isAdmin ? 'Profil Admin' : 'Profil'}</Link>
                         <Link href={route('notifications.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Notifikasi</Link>
-                        <Link href={route('history.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Riwayat Bacaan</Link>
-                        <Link href={route('notes.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Catatan Saya</Link>
-                        {auth.user && (auth.user.is_author ? (
+                        {!isAdmin && <Link href={route('history.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Riwayat Bacaan</Link>}
+                        {!isAdmin && <Link href={route('notes.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Catatan Saya</Link>}
+                        {isUser && (auth.user.is_author ? (
                             <>
                                 <Link href={route('author.works')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Karya Saya</Link>
                                 <Link href={route('author.upload')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Upload Karya</Link>

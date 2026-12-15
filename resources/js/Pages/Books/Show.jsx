@@ -6,6 +6,8 @@ import StarRating from '../../Components/StarRating';
 
 export default function Show({ book, userState, related, submitter, book_summary }) {
     const { auth } = usePage().props;
+    const isAdmin = auth.user?.role === 'admin';
+    const isUser = !!auth.user && !isAdmin;
     const reviewForm = useForm({ body: userState?.myReview?.body || '' });
     const commentForm = useForm({ body: '' });
 
@@ -50,20 +52,20 @@ export default function Show({ book, userState, related, submitter, book_summary
                         <p className="mt-5 leading-relaxed text-muted dark:text-darkmuted">{book.synopsis}</p>
 
                         <div className="mt-6 flex flex-wrap gap-2">
-                            {auth.user ? (
+                            {isUser ? (
                                 <Link href={route('reader.show', book.slug)} className="btn-primary"><BookOpen size={18} /> Baca Buku</Link>
-                            ) : (
+                            ) : !auth.user ? (
                                 <Link href={route('login')} className="btn-primary"><BookOpen size={18} /> Masuk untuk Membaca</Link>
-                            )}
-                            {book.pdf_path && <a href={route('books.download', book.slug)} className="btn-secondary"><Download size={18} /> Download PDF</a>}
-                            {auth.user && (
+                            ) : null}
+                            {!isAdmin && book.pdf_path && <a href={route('books.download', book.slug)} className="btn-secondary"><Download size={18} /> Download PDF</a>}
+                            {isUser && (
                                 <>
                                     <button onClick={() => post('books.favorite', book.id)} className={`btn-secondary ${userState?.isFavorite ? '!border-primary !text-primary' : ''}`}><Heart size={18} /> Favorit</button>
                                     <button onClick={() => post('books.wishlist', book.id)} className={`btn-secondary ${userState?.isWishlist ? '!border-primary !text-primary' : ''}`}><ShoppingBag size={18} /> Wishlist</button>
                                 </>
                             )}
                         </div>
-                        {userState?.progress && (
+                        {!isAdmin && userState?.progress && (
                             <div className="mt-6 max-w-md">
                                 <p className="mb-1 text-sm font-semibold">Progress membaca: {Number(userState.progress.progress_percent).toFixed(0)}% (halaman {userState.progress.current_page})</p>
                                 <div className="h-2.5 overflow-hidden rounded-full bg-line dark:bg-ink-border">
@@ -95,14 +97,14 @@ export default function Show({ book, userState, related, submitter, book_summary
 
                 <section className="card mt-10 p-6">
                     <h2 className="text-xl font-extrabold">Ulasan</h2>
-                    {auth.user ? (
+                    {isUser ? (
                         <form onSubmit={(e) => { e.preventDefault(); reviewForm.post(route('books.reviews.store', book.id), { preserveScroll: true }); }} className="mt-3">
                             <textarea value={reviewForm.data.body} onChange={(e) => reviewForm.setData('body', e.target.value)} className="input" rows={3} placeholder="Bagikan pendapatmu tentang buku ini..." />
                             <button className="btn-primary mt-3" disabled={reviewForm.processing}>{userState?.myReview ? 'Perbarui Ulasan' : 'Kirim Ulasan'}</button>
                         </form>
-                    ) : (
+                    ) : !auth.user ? (
                         <p className="mt-3 text-muted dark:text-darkmuted"><Link href={route('login')} className="font-semibold text-primary">Masuk</Link> untuk menulis ulasan tentang buku ini.</p>
-                    )}
+                    ) : null}
                     <div className="mt-6 space-y-4">
                         {(book.reviews || []).filter((r) => r.status === 'approved').map((r) => (
                             <div key={r.id} className="border-b border-line pb-3 dark:border-ink-border">
@@ -126,7 +128,7 @@ export default function Show({ book, userState, related, submitter, book_summary
 
                 <section className="card mt-6 p-6">
                     <h2 className="flex items-center gap-2 text-xl font-extrabold"><MessageCircle className="text-primary" /> Diskusi</h2>
-                    {auth.user && (
+                    {isUser && (
                         <form onSubmit={(e) => { e.preventDefault(); commentForm.post(route('books.comments.store', book.id), { preserveScroll: true, onSuccess: () => commentForm.reset() }); }} className="mt-3 flex gap-2">
                             <input value={commentForm.data.body} onChange={(e) => commentForm.setData('body', e.target.value)} className="input" placeholder="Tulis komentar..." />
                             <button className="btn-primary" disabled={commentForm.processing}>Kirim</button>
@@ -134,7 +136,7 @@ export default function Show({ book, userState, related, submitter, book_summary
                     )}
                     <div className="mt-5 space-y-5">
                         {(book.comments || []).filter((c) => c.status === 'approved').map((c) => (
-                            <CommentItem key={c.id} comment={c} canReply={!!auth.user} />
+                            <CommentItem key={c.id} comment={c} canReply={isUser} />
                         ))}
                     </div>
                 </section>
@@ -170,6 +172,8 @@ function UserNameLink({ user }) {
 
 function CommentItem({ comment, canReply }) {
     const { auth } = usePage().props;
+    const isAdmin = auth.user?.role === 'admin';
+    const isUser = !!auth.user && !isAdmin;
     const replyForm = useForm({ body: '' });
     const deleteButton = (id) => (
         <button onClick={() => router.delete(route('comments.destroy', id), { preserveScroll: true })} className="rounded-full p-1.5 text-primary transition hover:bg-soft dark:hover:bg-ink-bg" aria-label="Hapus komentar"><Trash2 size={14} /></button>

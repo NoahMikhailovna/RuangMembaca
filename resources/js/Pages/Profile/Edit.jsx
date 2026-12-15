@@ -6,6 +6,7 @@ import AppLayout from '../../Layouts/AppLayout';
 const avatarUrl = (avatar) => (avatar && avatar.startsWith('http') ? avatar : `/storage/${avatar}`);
 
 export default function Edit({ user }) {
+    const isAdmin = user.role === 'admin';
     const profile = useForm({ _method: 'patch', name: user.name, email: user.email, bio: user.bio || '', phone: user.phone || '', avatar: null });
     const avatarInput = useRef(null);
     const [avatarPreview, setAvatarPreview] = useState(null);
@@ -26,9 +27,14 @@ export default function Edit({ user }) {
 
     return (
         <AppLayout>
-            <Head title="Profil" />
+            <Head title={isAdmin ? 'Profil Admin' : 'Profil'} />
             <div className="mx-auto max-w-3xl px-4 py-10">
-                <h1 className="text-3xl font-extrabold">Profil Pengguna</h1>
+                <div className="flex flex-wrap items-center gap-3">
+                    <h1 className="text-3xl font-extrabold">{isAdmin ? 'Profil Admin' : 'Profil Pengguna'}</h1>
+                    {isAdmin && <span className="rounded-full bg-primary px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-white">Mode Admin</span>}
+                </div>
+                {isAdmin && <p className="mt-2 text-sm text-muted dark:text-darkmuted">Pengaturan akun dasar untuk pengelolaan. Fitur pembaca tidak tersedia pada akun admin.</p>}
+                {!isAdmin && (
                 <div className={`mt-6 grid gap-2 ${user.is_author ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'}`}>
                     <Link href={route('notes.index')} className="btn-secondary w-full text-center">Catatan Saya</Link>
                     <Link href={route('bookmarks.index')} className="btn-secondary w-full text-center">Bookmark</Link>
@@ -44,7 +50,8 @@ export default function Edit({ user }) {
                         <Link href={route('author.apply')} className="btn-secondary w-full text-center">Jadi Penulis</Link>
                     )}
                 </div>
-                {user.is_author && (
+                )}
+                {!isAdmin && user.is_author && (
                     <div className="card mt-6 flex flex-wrap items-center justify-between gap-3 border-primary/40 p-5">
                         <div>
                             <p className="font-bold">Status: Penulis <span className="ml-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800 dark:bg-green-900/40 dark:text-green-300">Aktif</span></p>
@@ -83,7 +90,7 @@ export default function Edit({ user }) {
                             {profile.errors.avatar && <p className="mt-1 text-sm text-red-600">{profile.errors.avatar}</p>}
                         </div>
                         <div className="md:col-span-2"><label className="mb-1 block text-sm font-semibold">Bio</label><textarea value={profile.data.bio} onChange={(e) => profile.setData('bio', e.target.value)} className="input" rows={3} />{profile.errors.bio && <p className="mt-1 text-sm text-red-600">{profile.errors.bio}</p>}</div>
-                        <div className="md:col-span-2"><button className="btn-primary" disabled={profile.processing}>{profile.processing ? 'Menyimpan...' : 'Simpan Profil'}</button></div>
+                        <div className="md:col-span-2"><button className="btn-primary" disabled={profile.processing}>{profile.processing ? 'Menyimpan...' : isAdmin ? 'Simpan Profil Admin' : 'Simpan Profil'}</button></div>
                     </form>
                 </div>
 
@@ -102,7 +109,7 @@ export default function Edit({ user }) {
 
                 <div className="card mt-6 border-red-300 p-6 dark:border-red-900">
                     <h2 className="text-xl font-extrabold text-red-600">Hapus Akun</h2>
-                    <p className="mt-1 text-sm text-muted dark:text-darkmuted">Akunmu beserta seluruh data bacaan, catatan, bookmark, dan ulasan akan dihapus permanen dan tidak dapat dikembalikan. Masukkan password untuk konfirmasi.</p>
+                    <p className="mt-1 text-sm text-muted dark:text-darkmuted">{isAdmin ? 'Akun admin ini akan dihapus permanen dan tidak dapat dikembalikan. Masukkan password untuk konfirmasi.' : 'Akunmu beserta seluruh data bacaan, catatan, bookmark, dan ulasan akan dihapus permanen dan tidak dapat dikembalikan. Masukkan password untuk konfirmasi.'}</p>
                     <form
                         onSubmit={(e) => { e.preventDefault(); deleteAccount.delete(route('profile.destroy')); }}
                         className="mt-4 flex flex-wrap items-end gap-3"

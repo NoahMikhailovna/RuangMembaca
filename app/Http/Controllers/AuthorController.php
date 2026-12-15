@@ -67,7 +67,7 @@ class AuthorController extends Controller
         $works = $request->user()->submittedBooks()
             ->with('categories')
             ->latest()
-            ->get(['id', 'title', 'slug', 'cover_path', 'status', 'reader_count', 'view_count', 'page_count', 'created_at']);
+            ->get(['id', 'type', 'title', 'slug', 'cover_path', 'status', 'reader_count', 'view_count', 'page_count', 'created_at']);
 
         return Inertia::render('Author/MyWorks', ['works' => $works]);
     }
@@ -88,8 +88,10 @@ class AuthorController extends Controller
 
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
+            'type' => ['required', 'in:book,article,zine'],
             'synopsis' => ['required', 'string', 'max:5000'],
-            'category_id' => ['required', 'exists:categories,id'],
+            'category_id' => ['nullable', 'required_without:new_category', 'exists:categories,id'],
+            'new_category' => ['nullable', 'required_without:category_id', 'string', 'min:2', 'max:60', 'regex:/^[\p{L}\p{N}][\p{L}\p{N} &\/\-\']*$/u'],
             'cover' => ['required', 'image', 'max:2048'],
             'pdf' => ['required', 'file', 'mimes:pdf', 'max:20480'],
             'agreed' => ['accepted'],
@@ -97,7 +99,13 @@ class AuthorController extends Controller
             'agreed.accepted' => 'Kamu wajib menyetujui pernyataan bahwa karya ini orisinal / kamu berhak menerbitkannya.',
             'pdf.max' => 'Ukuran PDF maksimal 20 MB.',
             'cover.max' => 'Ukuran cover maksimal 2 MB.',
+            'type.in' => 'Jenis karya harus Buku, Artikel, atau Zine.',
+            'category_id.required_without' => 'Pilih kategori atau tambahkan kategori baru.',
+            'new_category.required_without' => 'Pilih kategori atau tambahkan kategori baru.',
+            'new_category.regex' => 'Nama kategori hanya boleh berisi huruf, angka, spasi, &, /, -, dan apostrof.',
         ]);
+
+        $categoryId = $this->resolveCategoryId($data);
 
         $application = $user->approvedApplication();
         $penName = $application?->pen_name ?? $user->name;
@@ -121,6 +129,7 @@ class AuthorController extends Controller
 
         $book = Book::create([
             'author_id' => $author->id,
+            'type' => $data['type'],
             'submitted_by' => $user->id,
             'title' => $data['title'],
             'slug' => $slug,
@@ -131,7 +140,7 @@ class AuthorController extends Controller
             'language' => 'id',
             'status' => 'pending',
         ]);
-        $book->categories()->attach($data['category_id']);
+        $book->categories()->attach($categoryId);
 
         return redirect()->route('author.works')->with('success', 'Karya berhasil diupload dan sedang menunggu review admin sebelum tayang di katalog.');
     }
@@ -160,6 +169,42 @@ class AuthorController extends Controller
             ],
             'books' => $books,
         ]);
+    }
+
+    /**
+     * Tentukan kategori karya: pakai kategori terpilih, atau buat kategori
+     * baru dari input penulis. Nama baru yang sama dengan kategori lama
+     * (tidak peka huruf besar/kecil & spasi berlebih) memakai yang lama,
+     * jadi tidak ada kategori dobel.
+     */
+    private function resolveCategoryId(array $data): int
+    {
+        $newName = isset($data['new_category'])
+            ? trim(preg_replace('/\s+/u', ' ', $data['new_category']))
+            : '';
+
+        if ($newName === '') {
+            return (int) $data['category_id'];
+        }
+
+        $slug = Str::slug($newName);
+
+        $existing = Category::query()
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($newName)])
+            ->orWhere('slug', $slug)
+            ->first();
+
+        if ($existing) {
+            return $existing->id;
+        }
+
+        $base = $slug;
+        $i = 2;
+        while (Category::where('slug', $slug)->exists()) {
+            $slug = $base.'-'.$i++;
+        }
+
+        return Category::create(['name' => $newName, 'slug' => $slug])->id;
     }
 
     /**

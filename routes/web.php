@@ -24,12 +24,16 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [LandingController::class, 'index'])->name('landing');
 Route::get('/beranda', [HomeController::class, 'index'])->name('home');
-Route::get('/katalog', [CatalogController::class, 'index'])->name('catalog.index');
-Route::get('/ruang-3d', [MuseumController::class, 'index'])->name('museum.index');
-Route::get('/buku/{book:slug}', [CatalogController::class, 'show'])->name('books.show');
-Route::get('/penulis/{user}', [AuthorController::class, 'publicProfile'])->name('author.profile');
-Route::get('/pengguna/{user}', [UserProfileController::class, 'show'])->name('users.profile');
-Route::get('/buku/{book:slug}/unduh', [ReaderController::class, 'download'])->middleware('auth')->name('books.download');
+// Katalog, detail buku, dan Ruang 3D adalah area pembaca/pengguna.
+// Admin terpisah untuk pengelolaan, jadi diarahkan ke dasbor admin.
+Route::middleware('bukan-admin')->group(function () {
+    Route::get('/katalog', [CatalogController::class, 'index'])->name('catalog.index');
+    Route::get('/ruang-3d', [MuseumController::class, 'index'])->name('museum.index');
+    Route::get('/buku/{book:slug}', [CatalogController::class, 'show'])->name('books.show');
+    Route::get('/penulis/{user}', [AuthorController::class, 'publicProfile'])->name('author.profile');
+    Route::get('/pengguna/{user}', [UserProfileController::class, 'show'])->name('users.profile');
+});
+Route::get('/buku/{book:slug}/unduh', [ReaderController::class, 'download'])->middleware(['auth', 'bukan-admin'])->name('books.download');
 
 Route::middleware('guest')->group(function () {
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
@@ -45,42 +49,47 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::middleware('auth')->group(function () {
-    Route::get('/baca/{book:slug}', [ReaderController::class, 'show'])->name('reader.show');
-    Route::post('/buku/{book}/ringkasan', [SummaryController::class, 'store'])->name('books.summary');
-    Route::post('/buku/{book}/ringkasan-buku', [SummaryController::class, 'storeBook'])->name('books.summary.book');
-    Route::get('/baca/{book:slug}/pdf', [ReaderController::class, 'streamPdf'])->name('books.pdf');
-    Route::post('/buku/{book}/rating', [RatingController::class, 'store'])->name('books.rating');
-    Route::post('/buku/{book}/ulasan', [ReviewController::class, 'store'])->name('books.reviews.store');
-    Route::delete('/ulasan/{review}', [ReviewController::class, 'destroy'])->name('reviews.destroy');
-    Route::post('/buku/{book}/komentar', [CommentController::class, 'store'])->name('books.comments.store');
-    Route::post('/komentar/{comment}/balas', [CommentController::class, 'reply'])->name('comments.reply');
-    Route::delete('/komentar/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
+    // Fitur pengguna khusus akun pengguna: admin terpisah untuk
+    // pengelolaan saja (tidak membaca, favorit, jadi penulis, dll.).
+    Route::middleware('bukan-admin')->group(function () {
+        Route::get('/baca/{book:slug}', [ReaderController::class, 'show'])->name('reader.show');
+        Route::post('/buku/{book}/ringkasan', [SummaryController::class, 'store'])->name('books.summary');
+        Route::post('/buku/{book}/ringkasan-buku', [SummaryController::class, 'storeBook'])->name('books.summary.book');
+        Route::get('/baca/{book:slug}/pdf', [ReaderController::class, 'streamPdf'])->name('books.pdf');
+        Route::post('/buku/{book}/rating', [RatingController::class, 'store'])->name('books.rating');
+        Route::post('/buku/{book}/ulasan', [ReviewController::class, 'store'])->name('books.reviews.store');
+        Route::delete('/ulasan/{review}', [ReviewController::class, 'destroy'])->name('reviews.destroy');
+        Route::post('/buku/{book}/komentar', [CommentController::class, 'store'])->name('books.comments.store');
+        Route::post('/komentar/{comment}/balas', [CommentController::class, 'reply'])->name('comments.reply');
+        Route::delete('/komentar/{comment}', [CommentController::class, 'destroy'])->name('comments.destroy');
 
-    Route::get('/favorit', [FavoriteController::class, 'index'])->name('favorites.index');
-    Route::post('/buku/{book}/favorit', [FavoriteController::class, 'toggle'])->name('books.favorite');
-    Route::get('/wishlist', [WishlistController::class, 'index'])->name('wishlist.index');
-    Route::post('/buku/{book}/wishlist', [WishlistController::class, 'toggle'])->name('books.wishlist');
+        Route::get('/favorit', [FavoriteController::class, 'index'])->name('favorites.index');
+        Route::post('/buku/{book}/favorit', [FavoriteController::class, 'toggle'])->name('books.favorite');
+        Route::get('/wishlist', [WishlistController::class, 'index'])->name('wishlist.index');
+        Route::post('/buku/{book}/wishlist', [WishlistController::class, 'toggle'])->name('books.wishlist');
 
-    Route::get('/bookmark', [BookmarkController::class, 'index'])->name('bookmarks.index');
-    Route::post('/buku/{book}/bookmark', [BookmarkController::class, 'store'])->name('books.bookmark');
-    Route::delete('/bookmark/{bookmark}', [BookmarkController::class, 'destroy'])->name('bookmarks.destroy');
+        Route::get('/bookmark', [BookmarkController::class, 'index'])->name('bookmarks.index');
+        Route::post('/buku/{book}/bookmark', [BookmarkController::class, 'store'])->name('books.bookmark');
+        Route::delete('/bookmark/{bookmark}', [BookmarkController::class, 'destroy'])->name('bookmarks.destroy');
 
-    Route::get('/riwayat', [ReadingProgressController::class, 'history'])->name('history.index');
-    Route::post('/buku/{book}/progress', [ReadingProgressController::class, 'update'])->name('books.progress');
+        Route::get('/riwayat', [ReadingProgressController::class, 'history'])->name('history.index');
+        Route::post('/buku/{book}/progress', [ReadingProgressController::class, 'update'])->name('books.progress');
 
-    Route::get('/catatan', [PersonalNoteController::class, 'index'])->name('notes.index');
-    Route::post('/buku/{book}/catatan', [PersonalNoteController::class, 'store'])->name('books.notes.store');
-    Route::delete('/catatan/{note}', [PersonalNoteController::class, 'destroy'])->name('notes.destroy');
+        Route::get('/catatan', [PersonalNoteController::class, 'index'])->name('notes.index');
+        Route::post('/buku/{book}/catatan', [PersonalNoteController::class, 'store'])->name('books.notes.store');
+        Route::delete('/catatan/{note}', [PersonalNoteController::class, 'destroy'])->name('notes.destroy');
+
+
+        Route::get('/jadi-penulis', [AuthorController::class, 'applyForm'])->name('author.apply');
+        Route::post('/jadi-penulis', [AuthorController::class, 'applyStore'])->name('author.apply.store');
+        Route::get('/karya-saya', [AuthorController::class, 'myWorks'])->name('author.works');
+        Route::get('/upload-karya', [AuthorController::class, 'uploadForm'])->name('author.upload');
+        Route::post('/upload-karya', [AuthorController::class, 'uploadStore'])->name('author.upload.store');
+    });
 
     Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifikasi/baca-semua', [NotificationController::class, 'markAllRead'])->name('notifications.readAll');
     Route::post('/notifikasi/{id}/baca', [NotificationController::class, 'markRead'])->name('notifications.read');
-
-    Route::get('/jadi-penulis', [AuthorController::class, 'applyForm'])->name('author.apply');
-    Route::post('/jadi-penulis', [AuthorController::class, 'applyStore'])->name('author.apply.store');
-    Route::get('/karya-saya', [AuthorController::class, 'myWorks'])->name('author.works');
-    Route::get('/upload-karya', [AuthorController::class, 'uploadForm'])->name('author.upload');
-    Route::post('/upload-karya', [AuthorController::class, 'uploadStore'])->name('author.upload.store');
 
     Route::get('/profil', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profil', [ProfileController::class, 'update'])->name('profile.update');
