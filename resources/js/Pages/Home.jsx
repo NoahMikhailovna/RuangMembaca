@@ -1,7 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { BookOpen, Eye, Keyboard, LayoutDashboard, MessageSquareWarning, PenLine, Search, ShieldCheck, TrendingUp, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, Box, Eye, Keyboard, LayoutDashboard, MessageSquareWarning, PenLine, Search, ShieldCheck, TrendingUp, Users } from 'lucide-react';
 import AppLayout from '../Layouts/AppLayout';
 import BookCard from '../Components/BookCard';
 
@@ -120,6 +120,43 @@ export default function Home({ latestBooks, latestArticles, latestZines, popular
             <Section title="Zine Terbaru" books={latestZines} />
             <Section title="Buku Terpopuler" books={popularBooks} />
             <Section title="Rekomendasi Untukmu" books={recommendations} />
+
+            {auth.user?.role !== 'admin' && (
+                <section className="mx-auto max-w-7xl px-4 py-10 pb-14">
+                    <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-black via-ink-bg to-primary-dark px-6 py-8 text-white shadow-2xl shadow-red-950/20 sm:px-10 sm:py-12">
+                        <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0"
+                            style={{
+                                backgroundImage: 'radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)',
+                                backgroundSize: '20px 20px',
+                            }}
+                        />
+                        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/30 blur-3xl" />
+                        <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+                            <div className="max-w-2xl">
+                                <span className="inline-flex items-center gap-2 rounded-full bg-primary px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.18em] text-white">
+                                    <Box size={14} /> Ruang 3D
+                                </span>
+                                <h2 className="mt-4 text-2xl font-extrabold leading-tight sm:text-3xl md:text-4xl">
+                                    Ingin merasakan suasana perpustakaan sungguhan?
+                                </h2>
+                                <p className="mt-3 text-sm leading-relaxed text-gray-300 sm:text-base">
+                                    Duduk, buka buku, dan baca halaman demi halaman di Ruang 3D.
+                                </p>
+                            </div>
+                            <div className="flex shrink-0 items-center">
+                                <Link
+                                    href={route('museum.index')}
+                                    className="btn-primary w-full justify-center whitespace-nowrap px-6 py-3.5 text-base shadow-lg shadow-red-950/40 sm:w-auto"
+                                >
+                                    Masuk Ruang 3D <ArrowRight size={18} />
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            )}
         </AppLayout>
     );
 }
