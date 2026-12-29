@@ -28,6 +28,8 @@ class MuseumController extends Controller
             'cover_url' => $this->coverUrl($book->cover_path),
             'type' => $book->type,
             'page_count' => $book->page_count,
+            // Genre hanya dikirim bila relasinya dimuat (tanpa query per buku).
+            'categories' => $book->relationLoaded('categories') ? $book->categories->pluck('name') : [],
             'pdf_url' => $authUser && $book->pdf_path ? route('books.pdf', $book) : null,
             'start_page' => $authUser ? (int) ($progressMap[$book->id] ?? 1) : 1,
         ];
@@ -86,7 +88,7 @@ class MuseumController extends Controller
         // Daftar lengkap untuk panel katalog di dalam Ruang 3D: memilih
         // buku tidak lagi dilempar ke halaman katalog — semua buku
         // published bisa dicari & dipilih dari overlay di atas ruangan.
-        $allBooks = Book::published()->with('author')
+        $allBooks = Book::published()->with(['author', 'categories'])
             ->orderBy('title')
             ->get()
             ->map($format)

@@ -16,30 +16,31 @@
 
 ## Penjelasan Fitur Web
 
-### 1. Katalog & Koleksi Konten
-- **Tiga Jenis Konten**: Buku, Artikel Jurnal, dan Zine dengan informasi lisensi & sumber publikasi.
-- **Pencarian & Filter Lengkap**: Cari judul/penulis, filter berdasarkan kategori atau jenis konten, urutkan (terbaru, terpopuler, rating tertinggi), serta tampilan grid/list.
-- **Landing Page & Beranda**: Carousel kutipan tokoh, buku dot-matrix interaktif (`DotBook`), statistik koleksi, koleksi unggulan, dan rekomendasi bacaan.
+### 1. Landing Page, Beranda, & Katalog Konten
+- **Tiga Jenis Konten**: Buku, Artikel Jurnal, dan Zine lengkap dengan informasi kategori, lisensi, dan sumber publikasi.
+- **Pencarian & Filter Lengkap**: Cari judul atau penulis, filter berdasarkan kategori atau jenis konten, urutkan (terbaru, terpopuler, rating tertinggi), serta tampilan grid dan list.
+- **Landing Page & Beranda (`/`, `/beranda`)**: Carousel kutipan tokoh, buku dot-matrix interaktif (`DotBook`), statistik koleksi, koleksi unggulan, rekomendasi bacaan, serta section promosi menuju **Ruang 3D** (khusus tamu & pembaca biasa).
 
 ### 2. Reader PDF Online & Ringkasan AI
-- **Pembaca PDF Terintegrasi (PDF.js)**: Zoom, navigasi halaman, mode malam, fullscreen, dan pengingat halaman terakhir otomatis.
+- **Pembaca PDF Terintegrasi (PDF.js)**: Zoom, navigasi halaman, mode malam, fullscreen, unduh PDF, serta pengingat halaman terakhir otomatis.
 - **Fitur Dengarkan & Ringkasan AI (Gemini)**:
   - Ringkas **halaman yang sedang dibuka** (2–4 kalimat).
   - Ringkas **rentang halaman** tertentu.
-  - Ringkas **seluruh buku** (tersimpan di database sehingga dapat dibaca kembali di halaman detail buku maupun reader).
+  - Ringkas **seluruh buku** (hasil tersimpan di database agar bisa dibaca kembali di halaman detail buku maupun reader).
 - **Produktivitas Membaca**: Bookmark halaman, catatan pribadi per buku, riwayat bacaan, daftar favorit, dan wishlist.
 
 ### 3. Ruang 3D Interaktif (`/ruang-3d`)
 - Eksplorasi gedung perpustakaan virtual berbasis **Three.js** lengkap dengan Aula Utama, Ruang Artikel, Ruang Zine, dan halaman luar.
-- Rak buku bergilir & Dinding Pilihan yang terhubung langsung ke katalog asli, panel katalog overlay di dalam mode 3D, NPC, serta berbagai objek interaktif.
+- Dilengkapi panel katalog lengkap di dalam 3D dengan filter kategori/genre, baca PDF langsung dari dalam 3D, Dinding Pilihan, rak buku bergilir, Meja Penulis, Rak Saya, NPC, kucing, dan berbagai objek interaktif.
 
 ### 4. Komunitas & Portal Penulis
 - **Interaksi Pembaca**: Rating bintang 1–5, ulasan buku, komentar berbalas, notifikasi balasan/status, dan profil publik pengguna (`/pengguna/{id}`).
-- **Portal Penulis**: Pengguna dapat mendaftar menjadi penulis (`/jadi-penulis`), mengunggah karya PDF & cover (`/upload-karya`), memantau status publikasi di `/karya-saya`, dan memiliki profil penulis (`/penulis/{id}`).
+- **Portal Penulis**: Pengguna dapat mendaftar menjadi penulis (`/jadi-penulis`), mengunggah karya PDF & cover dengan pilihan jenis konten (**Buku**, **Artikel**, atau **Zine**) serta menambahkan kategori baru sendiri (`/upload-karya`), memantau status publikasi di `/karya-saya`, dan memiliki profil penulis (`/penulis/{id}`).
 
-### 5. Panel Admin (Filament di `/admin`) & Moderasi (`/moderasi`)
-- Manajemen Buku/Konten, Penulis, Kategori, Pengguna, Ulasan, Komentar, dan Pengajuan Penulis (`AuthorApplication`).
-- Impor metadata buku dari Google Books API serta widget statistik & grafik aktivitas bacaan.
+### 5. Mode Admin, Panel Filament, & Moderasi
+- **Pemisahan Mode Admin**: Akun admin memakai navbar khusus **Mode Admin** dan diarahkan ke **Dasbor Admin** di `/beranda` (terpisah dari katalog, Ruang 3D, dan fitur pembaca biasa).
+- **Panel Admin (Filament) & Moderasi (`/moderasi`)**: Kelola Buku/Konten, Penulis, Kategori, Pengguna, Ulasan, Komentar, Pengajuan Penulis (`AuthorApplication`), impor metadata dari Google Books API, serta widget statistik & grafik aktivitas bacaan.
+- **Akses Panel**: Panel Filament memakai path khusus (tidak menggunakan `/admin` publik). Setelah login sebagai admin, panel dapat dibuka lewat tombol **Buka Panel Admin** di Dasbor Admin atau dengan shortcut keyboard **`Alt + M`**.
 
 ### 6. Autentikasi & Tampilan
 - Registrasi, login, lupa password, edit profil + avatar, ubah password, login opsional dengan Google (Socialite), serta dukungan **Dark Mode**.
@@ -51,7 +52,7 @@
 - **Backend**: PHP 8.2+, Laravel 12, Filament 4, Laravel Sanctum, Laravel Socialite, Ziggy
 - **Frontend**: Inertia.js 2, React 18, Tailwind CSS, Framer Motion, Lucide React
 - **Visualisasi & Reader**: `pdfjs-dist` (PDF Reader), `three` (Ruang 3D Interaktif)
-- **Database**: MySQL
+- **Database**: MySQL / MariaDB
 - **Integrasi Opsional**: Google OAuth (Login Google) & Google Gemini API (Ringkasan AI)
 
 ---
@@ -95,7 +96,7 @@ copy .env.example .env
 # cp .env.example .env
 ```
 
-Buka `.env`, lalu sesuaikan konfigurasi database MySQL:
+Buka `.env`, lalu sesuaikan URL aplikasi dan konfigurasi database MySQL (pastikan `APP_URL` memakai `http://127.0.0.1:8000` agar konsisten dengan `php artisan serve` dan Google OAuth):
 ```ini
 APP_URL=http://127.0.0.1:8000
 
@@ -113,9 +114,13 @@ php artisan key:generate
 ```
 
 ### 5. Buat Database MySQL
-Buat database kosong bernama `ruang_membaca` lewat phpMyAdmin atau perintah CLI:
+Pastikan layanan MySQL aktif (misal lewat XAMPP Control Panel), lalu buat database kosong bernama `ruang_membaca` lewat **phpMyAdmin** (`http://localhost/phpmyadmin`) atau lewat terminal:
 ```bash
+# Jika mysql sudah ada di PATH:
 mysql -u root -e "CREATE DATABASE ruang_membaca CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+# Contoh di Windows XAMPP jika mysql belum masuk PATH:
+# C:\xampp\mysql\bin\mysql.exe -u root -e "CREATE DATABASE ruang_membaca CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 ```
 
 ### 6. Jalankan Migrasi & Seeder Dasar
@@ -135,6 +140,7 @@ php artisan db:seed --class=UpdateEjaanModernSeeder
 php artisan db:seed --class=AttachBuku2000Seeder
 php artisan db:seed --class=AttachKontenBaruSeeder
 ```
+*(Opsional: jika ingin menambah dataset metadata buku dari Google Books tanpa PDF, bisa menjalankan `php artisan db:seed --class=ApiBookSeeder`.)*
 
 ### 8. Link Storage & Build Aset Frontend + Filament
 ```bash
@@ -150,7 +156,7 @@ php artisan serve
 
 Buka browser dan akses:
 - **Aplikasi Utama**: `http://127.0.0.1:8000`
-- **Panel Admin (Filament)**: `http://127.0.0.1:8000/admin`
+- **Akses Panel Admin**: Masuk lewat `http://127.0.0.1:8000/login` menggunakan akun admin di bawah, lalu di halaman **Dasbor Admin** klik **Buka Panel Admin** (atau tekan shortcut **`Alt + M`**).
 
 ---
 
@@ -197,8 +203,9 @@ Login email/password biasa tetap berjalan tanpa konfigurasi ini. Untuk mengaktif
 |---|---|
 | `composer install` gagal karena `ext-intl` / `ext-zip` | Aktifkan `extension=intl` dan `extension=zip` di `php.ini`, lalu buka ulang terminal dan jalankan `composer install`. |
 | `composer install` error versi PHP | Pastikan PHP aktif adalah `8.2.x` (`php -v`). |
+| Perintah `mysql` tidak dikenali di terminal Windows | Buat database lewat phpMyAdmin, atau panggil `C:\xampp\mysql\bin\mysql.exe`. |
 | `Unsupported cipher or incorrect key length` | `APP_KEY` di `.env` masih kosong — jalankan `php artisan key:generate`. |
-| Tampilan admin `/admin` berantakan tanpa CSS | Jalankan `php artisan filament:assets` lalu hard-refresh (`Ctrl+F5`). |
-| Cover buku tidak muncul (gambar rusak) | Jalankan `php artisan storage:link`. |
+| Tampilan panel admin Filament berantakan tanpa CSS | Jalankan `php artisan filament:assets`, lalu hard-refresh (`Ctrl+F5`). |
+| Cover buku tidak tampil (gambar rusak) | Jalankan `php artisan storage:link`. |
 | Katalog masih kosong / belum lengkap | Jalankan seluruh seeder pada langkah 7 secara berurutan. |
 | Halaman frontend kosong / error Vite manifest | Jalankan `npm install` lalu `npm run build`. |
