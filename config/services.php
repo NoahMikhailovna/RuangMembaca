@@ -23,7 +23,7 @@ return [
     // username: nama akun di saweria.co/<username> (tanpa @).
     // stream_key: dari Saweria -> Overlay, untuk verifikasi webhook.
     'saweria' => [
-        'username' => env('SAWERIA_USERNAME'),
+        'username' => env('SAWERIA_USERNAME', 'dzziikrr'),
         'stream_key' => env('SAWERIA_STREAM_KEY'),
     ],
 ];
