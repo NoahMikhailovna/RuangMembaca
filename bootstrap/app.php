@@ -19,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
             'bukan-admin' => \App\Http\Middleware\EnsureNotAdmin::class,
         ]);
+        // Webhook Saweria datang dari server Saweria, bukan dari browser.
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/saweria',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

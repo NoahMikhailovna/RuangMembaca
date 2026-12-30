@@ -11,12 +11,14 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\MuseumController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PersonalNoteController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RatingController;
 use App\Http\Controllers\ReaderController;
 use App\Http\Controllers\ReadingProgressController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\SaweriaWebhookController;
 use App\Http\Controllers\SummaryController;
 use App\Http\Controllers\UserProfileController;
 use App\Http\Controllers\WishlistController;
@@ -44,9 +46,14 @@ Route::middleware('guest')->group(function () {
     Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
     Route::get('/lupa-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
     Route::post('/lupa-password', [AuthController::class, 'sendResetLink'])->name('password.email');
+    Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.update');
 });
 
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+// Webhook donasi Saweria (server-to-server, CSRF-exempt di bootstrap/app.php).
+Route::post('/webhooks/saweria', SaweriaWebhookController::class)->name('webhooks.saweria');
 
 Route::middleware('auth')->group(function () {
     // Fitur pengguna khusus akun pengguna: admin terpisah untuk
@@ -82,6 +89,10 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/jadi-penulis', [AuthorController::class, 'applyForm'])->name('author.apply');
         Route::post('/jadi-penulis', [AuthorController::class, 'applyStore'])->name('author.apply.store');
+        Route::get('/pembayaran', [PaymentController::class, 'index'])->name('payments.index');
+        Route::post('/pembayaran/penulis', [PaymentController::class, 'storeAuthor'])->name('payments.author.store');
+        Route::post('/pembayaran/{payment}/sudah-bayar', [PaymentController::class, 'confirmPaid'])->name('payments.confirm');
+        Route::post('/pembayaran/{payment}/simulasi', [PaymentController::class, 'simulate'])->name('payments.simulate');
         Route::get('/karya-saya', [AuthorController::class, 'myWorks'])->name('author.works');
         Route::get('/upload-karya', [AuthorController::class, 'uploadForm'])->name('author.upload');
         Route::post('/upload-karya', [AuthorController::class, 'uploadStore'])->name('author.upload.store');

@@ -1,7 +1,8 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 
 export default function ForgotPassword() {
+    const { flash } = usePage().props;
     const { data, setData, post, processing, errors } = useForm({ email: '' });
 
     const submit = (e) => {
@@ -15,6 +16,9 @@ export default function ForgotPassword() {
             <div className="mx-auto max-w-md px-4 py-14">
                 <div className="card p-8">
                     <h1 className="text-2xl font-extrabold">Reset Password</h1>
+                    {flash?.success && (
+                        <p className="mt-4 rounded-xl bg-green-600/10 px-4 py-3 text-sm font-semibold text-green-700 dark:text-green-400">{flash.success}</p>
+                    )}
                     <form onSubmit={submit} className="mt-6 space-y-4">
                         <div>
                             <label className="mb-1 block text-sm font-semibold">Email</label>

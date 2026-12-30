@@ -193,6 +193,36 @@ Login email/password biasa tetap berjalan tanpa konfigurasi ini. Untuk mengaktif
    ```
 4. Jalankan `php artisan config:clear`.
 
+### C. Pembayaran Penulis & Donasi (Saweria)
+Aktivasi Penulis (sekali bayar Rp25.000, upload sepuasnya) dan donasi bebas
+diproses lewat Saweria. Alurnya: user membuka halaman **Pembayaran**, app membuat
+kode unik (mis. `RM-K7X2P9`), user berdonasi tepat Rp25.000 di Saweria sambil
+menulis kode itu di pesan donasi, lalu webhook Saweria mencocokkan donasi dan
+mengaktifkan status Penulis otomatis. Donasi tanpa kode tercatat sebagai donasi biasa.
+
+Setup:
+1. Buat akun Saweria, lalu isi username-nya di `.env`:
+   ```ini
+   SAWERIA_USERNAME=namaakun
+   SAWERIA_STREAM_KEY=isi_stream_key_dari_menu_overlay
+   ```
+   Selama `SAWERIA_USERNAME` masih kosong, halaman pembayaran berjalan dalam
+   **Mode Simulasi** (ada tombol konfirmasi simulasi) supaya demo tetap jalan.
+   Begitu username diisi, tombol simulasi hilang.
+2. Di Saweria, buka menu **Integrations -> Webhook**, lalu pasang URL webhook:
+   `<APP_URL>/webhooks/saweria` (contoh: `https://domainmu.id/webhooks/saweria`).
+   Webhook hanya bisa menjangkau server yang online; untuk demo di `localhost`,
+   user bisa klik **Saya sudah bayar** dan admin menyetujui manual dari panel
+   Filament menu **Pembayaran**.
+3. Jalankan `php artisan config:clear`.
+
+### D. Email Reset Password (Lupa Password)
+Secara bawaan `MAIL_MAILER=log`, jadi email tautan reset password hanya tertulis
+di `storage/logs/laravel.log` dan tidak sampai ke inbox. Untuk pengiriman email
+sungguhan, isi konfigurasi SMTP di `.env` (`MAIL_MAILER=smtp`, `MAIL_HOST`,
+`MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`), lalu
+jalankan `php artisan config:clear`.
+
 > **Penting**: Jangan pernah meng-commit file `.env` ke GitHub (sudah otomatis diabaikan oleh `.gitignore`).
 
 ---
