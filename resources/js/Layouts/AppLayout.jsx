@@ -186,6 +186,7 @@ export default function AppLayout({ children }) {
                                 ) : (
                                     <Link href={route('author.apply')} className="font-medium transition hover:text-primary">Jadi Penulis</Link>
                                 )}
+                                <Link href={route('payments.index')} className="font-medium transition hover:text-primary">Pembayaran</Link>
                             </>
                         )}
                         {isAdmin && <Link href={route('admin.moderation')} className="font-bold text-red-400 transition hover:text-red-300">Moderasi</Link>}
@@ -227,6 +228,7 @@ export default function AppLayout({ children }) {
                         {isUser && auth.user.is_author && <Link href={route('author.upload')} className="block py-2 font-medium">Upload Karya</Link>}
                         {isUser && auth.user.is_author && <Link href={route('author.works')} className="block py-2 font-medium">Karya Saya</Link>}
                         {isUser && !auth.user.is_author && <Link href={route('author.apply')} className="block py-2 font-medium">Jadi Penulis</Link>}
+                        {isUser && <Link href={route('payments.index')} className="block py-2 font-medium">Pembayaran</Link>}
                         {auth.user && <Link href={route('profile.edit')} className="block py-2 font-medium">{isAdmin ? 'Profil Admin' : 'Profil'}</Link>}
                         {auth.user && <Link href={route('logout')} method="post" as="button" className="block py-2 text-left font-semibold text-primary" onClick={() => setOpen(false)}>Keluar</Link>}
                         {!auth.user && <Link href={route('login')} className="block py-2 font-medium">Masuk</Link>}
@@ -277,6 +279,7 @@ export default function AppLayout({ children }) {
                         ) : (
                             <Link href={route('author.apply')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Jadi Penulis</Link>
                         ))}
+                        {isUser && <Link href={route('payments.index')} className="mt-1 block text-sm text-gray-400 transition hover:text-primary">Pembayaran &amp; Donasi</Link>}
                     </div>
                 </div>
                 <div className="border-t border-white/10 py-4 text-center text-xs text-gray-500">Ruang Membaca - Perpustakaan Digital</div>

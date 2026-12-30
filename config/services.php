@@ -18,4 +18,12 @@ return [
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
+
+    // Donasi + pembayaran aktivasi penulis lewat Saweria.
+    // username: nama akun di saweria.co/<username> (tanpa @).
+    // stream_key: dari Saweria -> Overlay, untuk verifikasi webhook.
+    'saweria' => [
+        'username' => env('SAWERIA_USERNAME', 'dzziikrr'),
+        'stream_key' => env('SAWERIA_STREAM_KEY'),
+    ],
 ];

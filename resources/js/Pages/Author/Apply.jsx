@@ -31,6 +31,14 @@ export default function Apply({ application, isAuthor, penName }) {
                 <h1 className="flex items-center gap-2 text-3xl font-extrabold"><PenLine className="text-primary" /> Jadi Penulis</h1>
                 <p className="mt-2 text-muted dark:text-darkmuted">Ajukan dirimu sebagai penulis Ruang Membaca. Setelah disetujui admin, kamu bisa mengupload karya tulismu sendiri untuk diterbitkan di katalog.</p>
 
+                <div className="card mt-6 flex flex-wrap items-center justify-between gap-3 p-5">
+                    <div>
+                        <p className="font-bold">Aktivasi Penulis Rp25.000</p>
+                        <p className="mt-1 text-sm text-muted dark:text-darkmuted">Sekali bayar lewat Saweria, upload karya sepuasnya, status Penulis aktif setelah pembayaran terverifikasi.</p>
+                    </div>
+                    <Link href={route('payments.index')} className="btn-primary">Ke Pembayaran</Link>
+                </div>
+
                 {application?.status === 'pending' && (
                     <div className="card mt-6 flex items-start gap-3 border-amber-300 p-5 dark:border-amber-800">
                         <Clock className="mt-0.5 shrink-0 text-amber-500" />

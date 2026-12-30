@@ -20,6 +20,9 @@ export default function Login() {
                     {flash?.error && (
                         <p className="mt-4 rounded-xl bg-primary/10 px-4 py-3 text-sm font-semibold text-primary">{flash.error}</p>
                     )}
+                    {flash?.success && (
+                        <p className="mt-4 rounded-xl bg-green-600/10 px-4 py-3 text-sm font-semibold text-green-700 dark:text-green-400">{flash.success}</p>
+                    )}
                     <div className="mt-6">
                         <GoogleAuthButton label="Masuk dengan Google" />
                     </div>
